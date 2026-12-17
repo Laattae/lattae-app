@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getAlertCodes, getPortfolio, getSession, savePortfolio, signOut, type AuthProvider } from '@/api/lattae'
+import { getAlertTargets, getPortfolio, getSession, savePortfolio, signOut, type AuthProvider } from '@/api/lattae'
 import { disablePush, enablePush } from '@/lib/push'
 import BrewStatus from '@/components/BrewStatus.vue'
 import Icon from '@/components/Icon.vue'
@@ -72,7 +72,7 @@ async function toggleNotifications() {
     const enabled = result === 'granted'
     if (enabled) {
       const portfolio = await getPortfolio()
-      await enablePush(portfolio ? await getAlertCodes(portfolio) : [])
+      await enablePush(portfolio ? await getAlertTargets(portfolio) : { codes: [], thresholds: {} })
     }
     await persist(enabled)
     note.value = enabled

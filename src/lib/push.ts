@@ -1,6 +1,7 @@
 import { deleteToken, getMessaging, getToken, isSupported, onMessage, type Messaging } from 'firebase/messaging'
 import { registerDevice, unregisterDevice } from '@/api/alert'
 import { firebaseApp, firebaseConfigured, toNotification } from '@/lib/firebase'
+import type { AlertTargets } from '@/types'
 
 /** lattae-alert에 마지막으로 등록한 토큰. 끌 때와 토큰이 바뀔 때 이 값으로 정리한다. */
 const TOKEN_KEY = 'lattae.pushToken'
@@ -40,21 +41,21 @@ async function ready(): Promise<Messaging> {
 }
 
 /** 알림 권한이 있는 상태에서 토큰을 받아 lattae-alert에 종목과 함께 등록한다. 동시에 한 번만 돈다. */
-export function enablePush(codes: string[]): Promise<void> {
-  const run = (inflight ?? Promise.resolve()).catch(() => {}).then(() => register(codes))
+export function enablePush(targets: AlertTargets): Promise<void> {
+  const run = (inflight ?? Promise.resolve()).catch(() => {}).then(() => register(targets))
   inflight = run.finally(() => {
     if (inflight === run) inflight = null
   })
   return run
 }
 
-async function register(codes: string[]): Promise<void> {
+async function register(targets: AlertTargets): Promise<void> {
   const m = await ready()
   const token = await getToken(m, {
     vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY,
     serviceWorkerRegistration: await serviceWorker(),
   })
-  await registerDevice(token, codes)
+  await registerDevice(token, targets)
   const previous = storedToken()
   storeToken(token)
   if (previous && previous !== token) {
@@ -87,10 +88,10 @@ export function listenForeground(): void {
 }
 
 /** 앱 시작 시 알림이 켜져 있으면 토큰을 다시 등록한다(토큰 교체 대비). 실패해도 화면에는 영향이 없다. */
-export async function resumePush(codes: string[]): Promise<void> {
+export async function resumePush(targets: AlertTargets): Promise<void> {
   if (!firebaseConfigured || !('Notification' in window) || Notification.permission !== 'granted') return
   try {
-    await enablePush(codes)
+    await enablePush(targets)
   } catch (error) {
     console.warn('[push] resume failed', error)
   }

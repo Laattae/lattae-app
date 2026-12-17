@@ -42,20 +42,31 @@ export const moves: Move[] = [
     scope: 'stock',
     causeType: 'earnings',
     summary: '분기 영업실적 전망 공시가 나왔고, 영업이익 전망이 시장 예상보다 높게 적혀 있습니다.',
+    details: [
+      '장 마감 직전(15:40) 3분기 영업실적 전망 공시가 게시됐습니다. 영업이익 전망치가 증권사 평균 예상보다 높습니다.',
+      '메모리 반도체 가격 회복으로 반도체 부문 이익이 늘었다는 설명이 공시에 함께 적혀 있습니다.',
+      '같은 날 코스피는 0.3% 오르는 데 그쳐, 이번 상승은 시장 전체보다 이 종목의 실적 소식 영향이 큽니다.',
+    ],
     sources: [
-      {
-        id: 's1',
-        title: '영업실적 전망',
-        publisher: 'DART',
-        publishedAt: '2026-10-12T15:40:00+09:00',
-        url: 'https://dart.fss.or.kr',
-      },
       {
         id: 's2',
         title: '삼성전자, 분기 영업이익 전망치 상회',
         publisher: '연합뉴스',
         publishedAt: day,
         url: 'https://www.yna.co.kr',
+        role: 'supporting',
+        importance: 0.7,
+        reason: '공시 내용을 시장 예상치와 비교해 전한 기사입니다.',
+      },
+      {
+        id: 's1',
+        title: '영업실적 전망',
+        publisher: 'DART',
+        publishedAt: '2026-10-12T15:40:00+09:00',
+        url: 'https://dart.fss.or.kr',
+        role: 'primary',
+        importance: 0.95,
+        reason: '회사가 직접 낸 실적 전망 공시로, 상승의 직접 원인입니다.',
       },
     ],
     relatedCodes: ['000660'],
@@ -70,6 +81,11 @@ export const moves: Move[] = [
     scope: 'theme',
     causeType: 'theme',
     summary: '반도체 대형주가 같은 방향으로 움직였습니다. 이 종목만의 새 공시는 확인되지 않았습니다.',
+    details: [
+      '같은 날 삼성전자(+2.4%) 등 반도체 대형주가 함께 올랐습니다. 업종 전체의 흐름이 상승의 대부분을 설명합니다.',
+      '메모리 가격 반등 기대가 업종 전반에 반영됐다는 기사가 있습니다.',
+      'SK하이닉스만의 새 공시나 단독 뉴스는 확인되지 않았습니다.',
+    ],
     sources: [
       {
         id: 's3',
@@ -77,6 +93,9 @@ export const moves: Move[] = [
         publisher: '매일경제',
         publishedAt: day,
         url: 'https://www.mk.co.kr',
+        role: 'context',
+        importance: 0.6,
+        reason: '업종 전체가 함께 오른 배경을 설명합니다.',
       },
     ],
     relatedCodes: ['005930'],
@@ -90,7 +109,12 @@ export const moves: Move[] = [
     close: 812000,
     scope: 'stock',
     causeType: 'contract',
-    summary: '단일판매·공급계약 체결 공시가 게시되었습니다.',
+    summary: '장중에 대규모 단일판매·공급계약 체결 공시가 게시되었습니다.',
+    details: [
+      '14:10에 단일판매·공급계약 체결 공시가 게시됐고, 주가는 공시 직후부터 오르기 시작했습니다.',
+      '계약 상대는 해외 정부 기관이고, 계약 금액은 최근 매출액의 상당 부분에 해당한다고 공시에 적혀 있습니다.',
+      '같은 시간 방산 업종 다른 종목은 크게 움직이지 않아, 이 종목만의 소식으로 봅니다.',
+    ],
     sources: [
       {
         id: 's4',
@@ -98,6 +122,9 @@ export const moves: Move[] = [
         publisher: 'DART',
         publishedAt: '2026-10-12T14:10:00+09:00',
         url: 'https://dart.fss.or.kr',
+        role: 'primary',
+        importance: 0.95,
+        reason: '상승 직전에 게시된 계약 공시입니다.',
       },
     ],
     relatedCodes: [],
@@ -112,6 +139,10 @@ export const moves: Move[] = [
     scope: 'market',
     causeType: 'market',
     summary: '코스피 전체와 같은 방향으로 움직였습니다. 이 종목만의 공시는 확인되지 않았습니다.',
+    details: [
+      '이날 코스피는 외국인 순매도로 하락했고, 이 종목의 하락폭은 시장과 비슷한 수준입니다.',
+      'NAVER만의 공시나 단독 뉴스는 확인되지 않았습니다.',
+    ],
     sources: [
       {
         id: 's5',
@@ -119,6 +150,9 @@ export const moves: Move[] = [
         publisher: '한국경제',
         publishedAt: day,
         url: 'https://www.hankyung.com',
+        role: 'context',
+        importance: 0.5,
+        reason: '시장 전체가 내린 배경입니다.',
       },
     ],
     relatedCodes: ['035720'],
@@ -133,6 +167,7 @@ export const moves: Move[] = [
     scope: null,
     causeType: 'unknown',
     summary: null,
+    details: [],
     sources: [],
     relatedCodes: [],
     asOfLabel: AS_OF,
@@ -437,6 +472,39 @@ export const reels: Reel[] = [
 ]
 
 export const alerts: AlertItem[] = [
+  {
+    id: 'al-012450',
+    moveId: 'mv-012450',
+    code: '012450',
+    name: '한화에어로스페이스',
+    receivedAt: '2026-10-12T14:12:00+09:00',
+    updatedAt: null,
+    status: 'confirmed',
+    earlierStatus: null,
+    text: '단일판매·공급계약 체결 공시가 확인되었습니다.',
+  },
+  {
+    id: 'al-005930',
+    moveId: 'mv-005930',
+    code: '005930',
+    name: '삼성전자',
+    receivedAt: '2026-10-12T15:20:00+09:00',
+    updatedAt: '2026-10-12T15:42:00+09:00',
+    status: 'confirmed',
+    earlierStatus: 'unknown',
+    text: '분기 영업실적 전망 공시가 확인되었습니다.',
+  },
+  {
+    id: 'al-035720',
+    moveId: 'mv-035720',
+    code: '035720',
+    name: '카카오',
+    receivedAt: '2026-10-12T13:05:00+09:00',
+    updatedAt: null,
+    status: 'unknown',
+    earlierStatus: null,
+    text: '확인된 공시·뉴스가 없습니다.',
+  },
   {
     id: 'al-x-034020',
     moveId: 'mv-x-034020',

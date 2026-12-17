@@ -24,9 +24,20 @@ export interface Quote {
   history: number[]
 }
 
+/** 급변 알림 기준의 기본값(전일 대비 |등락률| %). lattae-api Portfolio.DEFAULT_ALERT_PCT와 같다. */
+export const DEFAULT_ALERT_PCT = 7
+
+/** 급변 알림 구독. thresholds에 없는 종목은 기본 기준(DEFAULT_ALERT_PCT)이다. */
+export interface AlertTargets {
+  codes: string[]
+  thresholds: Record<string, number>
+}
+
 export interface Holding {
   code: string
   weight: number
+  /** 이 종목의 급변 알림 기준(전일 대비 |등락률| %). 1~30, 0.5 단위. */
+  alertPct: number
 }
 
 export interface Portfolio {
@@ -35,12 +46,20 @@ export interface Portfolio {
   notificationsEnabled: boolean
 }
 
+/** 근거의 역할. primary: 원인으로 고른 공시·기사, supporting: 같은 내용을 뒷받침, context: 배경(시장·업종 흐름). */
+export type SourceRole = 'primary' | 'supporting' | 'context'
+
 export interface Source {
   id: string
   title: string
   publisher: string
   publishedAt: string
   url: string
+  role: SourceRole
+  /** 0~1. 같은 역할 안에서 높을수록 먼저 보인다(원인과의 관련도, 공시 여부, 시점). */
+  importance: number
+  /** 이 근거가 원인과 어떻게 이어지는지 한 줄. */
+  reason?: string
 }
 
 export interface Move {
@@ -52,6 +71,8 @@ export interface Move {
   scope: MoveScope | null
   causeType: CauseType
   summary: string | null
+  /** 원인을 구체적으로 풀어 쓴 문장들. 무엇이 나왔는지, 숫자, 시점, 시장·업종과 비교. */
+  details: string[]
   sources: Source[]
   relatedCodes: string[]
   asOfLabel: string

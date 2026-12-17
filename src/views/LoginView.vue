@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { getLastProvider, getPortfolio, signIn, type AuthProvider } from '@/api/lattae'
+import { SignInCancelled } from '@/lib/auth'
 
 const router = useRouter()
 const recent = ref<AuthProvider | null>(null)
@@ -16,8 +17,24 @@ onMounted(async () => {
   recent.value = await getLastProvider()
 })
 
+const busy = ref(false)
+const error = ref('')
+
 async function enter(provider: AuthProvider) {
-  await signIn(provider)
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  try {
+    await signIn(provider)
+  } catch (e) {
+    if (!(e instanceof SignInCancelled)) {
+      console.error(e)
+      error.value = '로그인하지 못했습니다. 잠시 후 다시 시도해 주세요.'
+    }
+    return
+  } finally {
+    busy.value = false
+  }
   const portfolio = await getPortfolio()
   await router.replace(portfolio ? '/home' : '/onboarding')
 }
@@ -36,6 +53,7 @@ async function enter(provider: AuthProvider) {
           <button
             type="button"
             :class="provider.id"
+            :disabled="busy"
             :aria-label="recent === provider.id ? `${provider.label}, 최근 로그인` : provider.label"
             @click="enter(provider.id)"
           >
@@ -55,6 +73,7 @@ async function enter(provider: AuthProvider) {
           </button>
         </div>
       </div>
+      <p v-if="error" class="error" role="alert">{{ error }}</p>
     </div>
   </div>
 </template>
@@ -71,6 +90,12 @@ async function enter(provider: AuthProvider) {
 
 .hero {
   flex: 1;
+}
+
+.error {
+  margin: 16px 0 0;
+  color: var(--up);
+  font-size: 14px;
 }
 
 .lead {

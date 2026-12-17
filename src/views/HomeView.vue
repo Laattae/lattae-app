@@ -71,7 +71,7 @@ async function load() {
   try {
     const portfolio = await getPortfolio()
     if (!portfolio) return
-    const [alerts, moves] = await Promise.all([getAlerts(), getMoves(portfolio)])
+    const [alerts, moves] = await Promise.all([getAlerts(portfolio), getMoves(portfolio)])
     const ordered = [...alerts].sort(
       (a, b) => Date.parse(b.updatedAt ?? b.receivedAt) - Date.parse(a.updatedAt ?? a.receivedAt),
     )
@@ -85,7 +85,7 @@ async function load() {
     refreshed.value = newest ? clock(newest.updatedAt ?? newest.receivedAt) : ''
     notices.value = ordered.flatMap((alert, index) => {
       const move = details[index]
-      if (!move || move.changePct <= 0) return []
+      if (!move) return []
       return [toNotice(alert, move)]
     })
   } catch {

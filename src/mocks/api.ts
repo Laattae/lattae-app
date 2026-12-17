@@ -1,4 +1,6 @@
-import type { AlertItem, CatalogHit, MoveView, Portfolio, Reel, ReelCard, ReelEvent, Stock, Tile } from '@/types'
+import { DEFAULT_ALERT_PCT, type AlertItem, type AlertTargets, type CatalogHit, type MoveView, type Portfolio, type Reel, type ReelCard, type ReelEvent, type Stock, type Tile } from '@/types'
+import { fetchAffinity, fetchPortfolio, putPortfolio, sendReelEvent, serverEnabled } from '@/api/server'
+import { currentGoogleUser, googleAuthEnabled, signInWithGoogle, signOutGoogle } from '@/lib/auth'
 import { extraExplore, extraReels } from './explore'
 import { alerts, KEYWORDS, moves, quotes, reels, stocks } from './fixtures'
 
@@ -29,22 +31,42 @@ function rememberLogin(provider: AuthProvider) {
 }
 
 export async function getSession(): Promise<AuthProvider | null> {
-  const provider = providerOf(localStorage.getItem(SESSION_KEY))
+  // 구글은 Firebase 로그인 상태가 기준이다(리다이렉트 로그인 복귀도 여기서 잡힌다).
+  if (googleAuthEnabled && (await currentGoogleUser())) {
+    localStorage.setItem(SESSION_KEY, 'google')
+    rememberLogin('google')
+    return 'google'
+  }
+  let provider = providerOf(localStorage.getItem(SESSION_KEY))
+  if (provider === 'google' && googleAuthEnabled) {
+    localStorage.removeItem(SESSION_KEY)
+    provider = null
+  }
   if (provider) rememberLogin(provider)
   return provider
+}
+
+export async function getAccount(): Promise<{ name: string | null; email: string | null; photoUrl: string | null } | null> {
+  const user = await currentGoogleUser()
+  return user ? { name: user.displayName, email: user.email, photoUrl: user.photoURL } : null
 }
 
 export async function getLastProvider(): Promise<AuthProvider | null> {
   return providerOf(localStorage.getItem(LAST_LOGIN_KEY))
 }
 
+/** 구글은 실제 Firebase 로그인, 카카오·애플은 아직 목이다. 취소하면 SignInCancelled를 던진다. */
 export async function signIn(provider: AuthProvider): Promise<void> {
+  if (provider === 'google' && googleAuthEnabled) await signInWithGoogle()
   localStorage.setItem(SESSION_KEY, provider)
   rememberLogin(provider)
 }
 
 export async function signOut(): Promise<void> {
+  cached = null
+  affinityCache = null
   localStorage.removeItem(SESSION_KEY)
+  await signOutGoogle()
 }
 const votes = new Map<string, 'up' | 'down'>()
 const reelLog: ReelEvent[] = []
@@ -144,37 +166,76 @@ export async function searchStocks(query: string): Promise<Stock[]> {
   )
 }
 
-export async function getPortfolio(): Promise<Portfolio | null> {
+/** 예전에 저장한 포트폴리오에는 alertPct가 없다. 없으면 기본값으로 채운다. */
+function withDefaults(portfolio: Portfolio): Portfolio {
+  return {
+    ...portfolio,
+    holdings: portfolio.holdings.map((holding) => ({ ...holding, alertPct: holding.alertPct ?? DEFAULT_ALERT_PCT })),
+  }
+}
+
+function localPortfolio(): Portfolio | null {
   const raw = localStorage.getItem(STORAGE_KEY)
   if (!raw) return null
   try {
     const parsed = JSON.parse(raw) as Portfolio
     if (!Array.isArray(parsed.holdings)) return null
-    return parsed
+    return withDefaults(parsed)
   } catch {
     return null
   }
 }
 
-export async function savePortfolio(portfolio: Portfolio): Promise<void> {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(portfolio))
+/** 구글로 로그인했고 API 주소가 있으면 서버(DB)에, 아니면 이 기기에 저장한다. */
+async function usesServer(): Promise<boolean> {
+  return serverEnabled && (await currentGoogleUser()) !== null
 }
 
-/** 급등락 알림을 받을 종목. 보유 종목과 관심 키워드 종목이다. */
-export async function getAlertCodes(portfolio: Portfolio): Promise<string[]> {
-  return [...relevantCodes(portfolio)].sort()
+// 라우터가 화면을 옮길 때마다 읽으므로 서버 응답을 기억해 둔다. 저장·로그아웃 때 비운다.
+let cached: { uid: string; portfolio: Portfolio | null } | null = null
+
+export async function getPortfolio(): Promise<Portfolio | null> {
+  if (!(await usesServer())) return localPortfolio()
+  const uid = (await currentGoogleUser())!.uid
+  if (cached?.uid === uid) return cached.portfolio
+  let portfolio = await fetchPortfolio()
+  const local = localPortfolio()
+  if (!portfolio && local) {
+    // 로그인 전에 이 기기에 만든 포트폴리오를 처음 한 번 계정으로 옮긴다.
+    await putPortfolio(local)
+    localStorage.removeItem(STORAGE_KEY)
+    portfolio = local
+  }
+  cached = { uid, portfolio: portfolio && withDefaults(portfolio) }
+  return cached.portfolio
+}
+
+export async function savePortfolio(portfolio: Portfolio): Promise<void> {
+  if (!(await usesServer())) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(portfolio))
+    return
+  }
+  await putPortfolio(portfolio)
+  cached = { uid: (await currentGoogleUser())!.uid, portfolio }
+}
+
+/** 급등락 알림을 받을 종목(보유 종목과 관심 키워드 종목)과 종목별 기준. 키워드 종목은 기본 기준이다. */
+export async function getAlertTargets(portfolio: Portfolio): Promise<AlertTargets> {
+  const thresholds: Record<string, number> = {}
+  for (const holding of portfolio.holdings) thresholds[holding.code] = holding.alertPct ?? DEFAULT_ALERT_PCT
+  return { codes: [...relevantCodes(portfolio)].sort(), thresholds }
 }
 
 export const demoPortfolio: Portfolio = {
   holdings: [
-    { code: '005930', weight: 25 },
-    { code: '000660', weight: 15 },
-    { code: '035420', weight: 10 },
-    { code: '035720', weight: 10 },
-    { code: '012450', weight: 10 },
-    { code: '005380', weight: 10 },
-    { code: '373220', weight: 10 },
-    { code: '068270', weight: 10 },
+    { code: '005930', weight: 25, alertPct: DEFAULT_ALERT_PCT },
+    { code: '000660', weight: 15, alertPct: DEFAULT_ALERT_PCT },
+    { code: '035420', weight: 10, alertPct: DEFAULT_ALERT_PCT },
+    { code: '035720', weight: 10, alertPct: DEFAULT_ALERT_PCT },
+    { code: '012450', weight: 10, alertPct: DEFAULT_ALERT_PCT },
+    { code: '005380', weight: 10, alertPct: DEFAULT_ALERT_PCT },
+    { code: '373220', weight: 10, alertPct: DEFAULT_ALERT_PCT },
+    { code: '068270', weight: 10, alertPct: DEFAULT_ALERT_PCT },
   ],
   keywords: ['반도체', '방산', '플랫폼', '바이오'],
   notificationsEnabled: false,
@@ -261,6 +322,9 @@ export async function listExplore(query: string): Promise<ExploreEntry[]> {
     summary: item.move.summary,
     reel: copyReel(item.reel),
   }))
+  // 내 급변(head)은 그대로 앞에 두고, 나머지는 피드 반응으로 계산한 선호 점수가 높은 종목부터 보인다.
+  const affinity = await affinityScores()
+  tail.sort((a, b) => (affinity[b.code] ?? 0) - (affinity[a.code] ?? 0))
   const needle = query.trim().toLowerCase().replace(/\s/g, '')
   const rows = [...head, ...tail]
   if (!needle) return rows
@@ -298,16 +362,50 @@ export async function postFeedback(moveId: string, vote: 'up' | 'down'): Promise
   votes.set(moveId, vote)
 }
 
+/** 서버 점수는 하루 한 번 바뀌므로 화면을 옮길 때마다 다시 받지 않는다. 실패하면 점수 없이 보여 준다. */
+let affinityCache: Promise<Record<string, number>> | null = null
+function affinityScores(): Promise<Record<string, number>> {
+  affinityCache ??= usesServer()
+    .then((server) => (server ? fetchAffinity() : {}))
+    .catch((error) => {
+      console.warn('[feed] affinity unavailable', error)
+      affinityCache = null
+      return {}
+    })
+  return affinityCache
+}
+
+function codeOfCard(cardId: string): string | null {
+  const reel = [...reels, ...extraReels].find((item) => item.cards.some((card) => card.id === cardId))
+  if (!reel) return null
+  return moves.find((move) => move.id === reel.moveId)?.code
+    ?? extraExplore.find((item) => item.move.id === reel.moveId)?.move.code
+    ?? null
+}
+
 export async function postReelEvent(event: ReelEvent): Promise<void> {
   reelLog.push(event)
+  const code = codeOfCard(event.cardId)
+  if (event.type !== 'view' && code && (await usesServer())) {
+    // 기록은 피드 동작을 막지 않는다. 실패하면 이 반응만 점수에 빠진다.
+    void sendReelEvent({
+      eventId: crypto.randomUUID(),
+      cardId: event.cardId,
+      code,
+      type: event.type,
+      on: event.type === 'skip' ? true : event.on,
+    }).catch((error) => console.warn('[feed] reel event not saved', error))
+  }
   const card = findCard(event.cardId)
   if (!card) return
   if (event.type === 'like') card.liked = event.on
   if (event.type === 'save') card.saved = event.on
 }
 
-export async function getAlerts(): Promise<AlertItem[]> {
-  return [...alerts].sort((a, b) => {
+/** 내 종목(보유 종목과 관심 키워드 종목)의 알림만. 다른 사람 종목의 알림은 보이지 않는다. */
+export async function getAlerts(portfolio: Portfolio): Promise<AlertItem[]> {
+  const codes = relevantCodes(portfolio)
+  return alerts.filter((alert) => codes.has(alert.code)).sort((a, b) => {
     const aTime = a.updatedAt ?? a.receivedAt
     const bTime = b.updatedAt ?? b.receivedAt
     return bTime.localeCompare(aTime)
