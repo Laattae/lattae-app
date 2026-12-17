@@ -1,0 +1,46 @@
+<script setup lang="ts">
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { feedPosterUrl, feedVideoUrl } from '@/api/feed'
+import type { FeedVideo } from '@/feed/types'
+
+const props = defineProps<{ video: FeedVideo; active: boolean }>()
+const player = ref<HTMLVideoElement | null>(null)
+const ready = ref(false), failed = ref(false)
+
+function stop() {
+  const video = player.value
+  if (!video) return
+  video.pause()
+  video.removeAttribute('src')
+  video.load()
+}
+
+watch(() => props.active, async (active) => {
+  ready.value = false
+  if (!active) { stop(); return }
+  failed.value = false
+  await nextTick()
+  if (!props.active || document.hidden) return
+  await player.value?.play().catch(() => { ready.value = false })
+}, { immediate: true })
+onBeforeUnmount(stop)
+</script>
+
+<template>
+  <div class="thumbnail" aria-hidden="true">
+    <img :src="feedPosterUrl(video)" alt="" loading="lazy" decoding="async" width="320" height="568" />
+    <video v-if="active && !failed" ref="player" :src="feedVideoUrl(video)" :poster="feedPosterUrl(video)"
+      :class="{ ready }" muted loop playsinline preload="auto" tabindex="-1" disablepictureinpicture
+      @playing="ready = true" @error="failed = true" />
+    <span v-if="active && ready" class="preview-label">미리보기</span>
+  </div>
+</template>
+
+<style scoped>
+.thumbnail, img, video { position: absolute; inset: 0; width: 100%; height: 100%; }
+.thumbnail { overflow: hidden; background: #382c25; }
+img, video { display: block; object-fit: cover; }
+video { opacity: 0; pointer-events: none; }
+video.ready { opacity: 1; }
+.preview-label { position: absolute; top: 7px; left: 6px; padding: 3px 5px; border-radius: 4px; color: #fff; background: rgb(23 18 15 / 72%); font-size: 10px; font-weight: 650; }
+</style>

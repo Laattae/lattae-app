@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "feed:catalog": "node scripts/feed-catalog.mjs",
+    "feed:thumbnails": "node scripts/feed-thumbnails.mjs",
+    "test:run": "node --experimental-strip-types --test tests/*.test.ts",
     "dev": "vite",
     "build": "run-p type-check \"build-only {@}\" --",
     "preview": "vite preview",

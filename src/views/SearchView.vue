@@ -1,141 +1,123 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { listExplorePage, type ExplorePage } from '@/api/lattae'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { discoverFeed, getFeedCatalog } from '@/api/feed'
 import BrewMark from '@/components/BrewMark.vue'
 import BrewStatus from '@/components/BrewStatus.vue'
-import ChangePct from '@/components/ChangePct.vue'
 import Icon from '@/components/Icon.vue'
-import { UNKNOWN_LINE } from '@/lib/format'
+import FeedThumbnail from '@/components/FeedThumbnail.vue'
+import { selectPreview } from '@/feed/preview'
+import type { FeedVideo } from '@/feed/types'
 
-interface ExploreItem {
-  key: string
-  kind: 'post' | 'reel'
-  name: string
-  to: string
-  changePct: number
-  text: string
-}
-
-interface Sheet {
-  key: string
-  label: string
-  first: boolean
-  items: ExploreItem[]
-}
-
+interface ExploreItem { key: string; name: string; video: FeedVideo; to: string; search: string }
 const PAGE_SIZE = 12
-const MAX_CYCLES = 8
-
-const query = ref('')
-const sheets = ref<Sheet[]>([])
-const ready = ref(false)
-const scroller = ref<HTMLElement | null>(null)
-const sentinel = ref<HTMLElement | null>(null)
-
-let requestId = 0
-let loading = false
-let cycle = 1
-let page = 0
-let total = 0
+const query = ref(''), ready = ref(false), failed = ref(false), count = ref(PAGE_SIZE)
+const all = shallowRef<ExploreItem[]>([])
+const scroller = ref<HTMLElement | null>(null), sentinel = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | undefined
-
-function tiles(result: ExplorePage, round: number): ExploreItem[] {
-  return result.items.map((row) => ({
-    key: `${round}-${result.page}-${row.kind}-${row.kind === 'reel' ? row.reelId : row.id}`,
-    kind: row.kind,
-    name: row.name,
-    to: `/reels/${row.reelId}?kind=${row.kind}`,
-    changePct: row.changePct,
-    text: row.kind === 'reel' ? row.reel.title : (row.summary ?? UNKNOWN_LINE),
+let generation = 0
+let frame = 0
+let motion: MediaQueryList | undefined
+const previewId = ref<string | null>(null)
+const normalized = (text: string) => text.normalize('NFKC').toLowerCase().replace(/\s/g, '')
+const matches = computed(() => all.value.filter((item) => item.search.includes(normalized(query.value))))
+const sheets = computed(() => {
+  const shown = matches.value.slice(0, count.value)
+  return Array.from({ length: Math.ceil(shown.length / PAGE_SIZE) }, (_, index) => ({
+    key: String(index), label: String(index + 1) + '페이지', first: index === 0,
+    items: shown.slice(index * PAGE_SIZE, (index + 1) * PAGE_SIZE),
   }))
-}
+})
 
 function observe() {
+  schedulePreview()
   observer?.disconnect()
-  const root = scroller.value
-  const target = sentinel.value
-  if (!root || !target) return
-  observer = new IntersectionObserver(
-    (entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) void more()
-    },
-    { root, rootMargin: '160px 0px' },
-  )
-  observer.observe(target)
+  if (!sentinel.value || !scroller.value || count.value >= matches.value.length) return
+  observer = new IntersectionObserver((entries) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return
+    count.value += PAGE_SIZE
+    void nextTick(observe)
+  }, { root: scroller.value, rootMargin: '160px 0px' })
+  observer.observe(sentinel.value)
 }
 
-async function more() {
-  if (loading) return
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  let nextPage = page + 1
-  let nextCycle = cycle
-  if (total > 0 && nextPage > pageCount) {
-    if (cycle >= MAX_CYCLES) return
-    nextCycle = cycle + 1
-    nextPage = 1
-  }
-  loading = true
-  const id = requestId
-  const result = await listExplorePage(query.value, nextPage, PAGE_SIZE)
-  if (id !== requestId) return
-  total = result.total
-  ready.value = true
-  if (result.items.length === 0) {
-    loading = false
-    return
-  }
-  cycle = nextCycle
-  page = result.page
-  const index = sheets.value.length + 1
-  sheets.value = [
-    ...sheets.value,
-    {
-      key: `${cycle}-${page}`,
-      label: `${index}페이지`,
-      first: index === 1,
-      items: tiles(result, cycle),
-    },
-  ]
-  loading = false
-  await nextTick()
-  observe()
+function schedulePreview() {
+  cancelAnimationFrame(frame)
+  frame = requestAnimationFrame(updatePreview)
+}
+
+function updatePreview() {
+  const root = scroller.value
+  if (!root || document.hidden || motion?.matches) { previewId.value = null; return }
+  const bounds = root.getBoundingClientRect()
+  const header = root.querySelector('.bar')?.getBoundingClientRect()
+  const tabs = root.closest('.shell')?.querySelector('.tabs')?.getBoundingClientRect()
+  const viewport = { left: bounds.left, right: bounds.right, top: Math.max(bounds.top, header?.bottom ?? bounds.top), bottom: Math.min(bounds.bottom, tabs?.top ?? bounds.bottom) }
+  const tiles = [...root.querySelectorAll<HTMLElement>('[data-preview-id]')].map((element) => ({ id: element.dataset.previewId!, ...rect(element) }))
+  previewId.value = selectPreview(tiles, viewport)
+}
+
+function rect(element: HTMLElement) {
+  const { top, bottom, left, right } = element.getBoundingClientRect()
+  return { top, bottom, left, right }
+}
+
+function visibility() {
+  if (document.hidden) { cancelAnimationFrame(frame); previewId.value = null }
+  else schedulePreview()
 }
 
 async function load() {
-  requestId += 1
-  loading = false
-  cycle = 1
-  page = 0
-  total = 0
-  sheets.value = []
-  ready.value = false
-  observer?.disconnect()
-  await more()
-  await nextTick()
-  scroller.value?.scrollTo({ top: 0 })
+  const current = ++generation
+  ready.value = false; failed.value = false
+  try {
+    const [ranked, catalog] = await Promise.all([discoverFeed(), getFeedCatalog()])
+    if (current !== generation) return
+    all.value = ranked.map(({ video }) => {
+      const companies = catalog.stocks.filter((stock) => video.stockCodes.includes(stock.code))
+      return { key: video.id, name: video.title, video,
+        to: '/reels/' + video.id,
+        search: normalized([video.title, video.summary, ...video.newsTags.map((tag) => tag.label),
+          ...video.stockTags.map((tag) => tag.label), ...companies.flatMap((stock) => [stock.code, stock.name, ...stock.aliases])].join(' ')),
+      }
+    })
+  } catch { if (current === generation) failed.value = true }
+  finally { if (current === generation) { ready.value = true; await nextTick(); observe() } }
 }
 
-watch(query, () => {
+watch(query, async () => { previewId.value = null; count.value = PAGE_SIZE; await nextTick(); scroller.value?.scrollTo({ top: 0 }); observe() })
+onMounted(() => {
+  motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  motion.addEventListener('change', schedulePreview)
   void load()
-}, { immediate: true })
-
-onBeforeUnmount(() => observer?.disconnect())
+  window.addEventListener('resize', schedulePreview)
+  document.addEventListener('visibilitychange', visibility)
+})
+onBeforeUnmount(() => {
+  generation++; observer?.disconnect(); cancelAnimationFrame(frame)
+  motion?.removeEventListener('change', schedulePreview)
+  window.removeEventListener('resize', schedulePreview)
+  document.removeEventListener('visibilitychange', visibility)
+})
 </script>
 
 <template>
-  <div ref="scroller" class="view">
+  <div ref="scroller" class="view" @scroll.passive="schedulePreview">
     <header class="bar">
       <label class="finder">
         <Icon name="search" />
-        <span class="sr-only">게시물, 릴스 검색</span>
-        <input v-model="query" type="search" placeholder="종목, 별칭, 코드" autocomplete="off" />
+        <span class="sr-only">뉴스, 종목, 주제 검색</span>
+        <input v-model="query" type="search" placeholder="뉴스, 종목, 관심 주제" autocomplete="off" />
       </label>
     </header>
     <BrewStatus v-if="!ready" kind="roast" />
+    <div v-else-if="failed" class="empty" role="alert">
+      <p class="note">뉴스를 불러오지 못했습니다.</p>
+      <button type="button" class="text-btn" @click="load">다시 시도</button>
+    </div>
     <div v-else-if="!sheets.length" class="empty" role="status">
       <BrewMark kind="roast" :size="96" />
       <p class="note">
-        {{ query.trim() ? '해당하는 게시물이나 릴스가 없습니다.' : '표시할 게시물이나 릴스가 없습니다.' }}
+        {{ query.trim() ? '검색한 뉴스가 없습니다.' : '표시할 뉴스가 없습니다.' }}
       </p>
     </div>
     <template v-else>
@@ -147,24 +129,27 @@ onBeforeUnmount(() => observer?.disconnect())
             class="cell"
             :class="{ in: sheet.first }"
             :style="sheet.first ? { '--i': index } : undefined"
-            :data-kind="item.kind"
+            data-kind="reel"
+            :data-preview-id="item.key"
             :to="item.to"
+            :aria-label="`${item.name}, 영상 보기`"
           >
-            <Icon v-if="item.kind === 'reel'" class="mark" name="reels" />
-            <span class="sr-only">{{ item.kind === 'reel' ? '릴스' : '게시물' }}</span>
+            <FeedThumbnail :video="item.video" :active="previewId === item.key" />
+            <Icon class="mark" name="reels" />
+            <span class="sr-only">뉴스 영상</span>
             <h2>{{ item.name }}</h2>
-            <ChangePct :value="item.changePct" />
-            <p>{{ item.text }}</p>
           </RouterLink>
         </div>
       </section>
       <div ref="sentinel" class="sentinel" aria-hidden="true"></div>
+      <p v-if="count >= matches.length" class="note end-note" role="status">{{ matches.length }}개의 뉴스를 모두 확인했습니다.</p>
       <p class="sr-only" role="status">{{ sheets.length }}페이지를 표시하는 중</p>
     </template>
   </div>
 </template>
 
 <style scoped>
+.end-note { padding: 16px 20px 96px; text-align: center; }
 .pad { padding: 0 16px; }
 .empty {
   display: flex;
@@ -217,10 +202,10 @@ onBeforeUnmount(() => observer?.disconnect())
   flex-direction: column;
   justify-content: flex-start;
   gap: 4px;
-  padding: 8px;
+  padding: 0;
   overflow: hidden;
   background: var(--bg-raised);
-  color: inherit;
+  color: #fff;
   text-decoration: none;
 }
 .cell[data-kind='reel'] {
@@ -230,10 +215,26 @@ onBeforeUnmount(() => observer?.disconnect())
   position: absolute;
   top: 8px;
   right: 8px;
+  z-index: 2;
+  box-shadow: none;
+  filter: drop-shadow(0 1px 3px #211a16);
 }
 .cell[data-kind='reel'] h2 {
-  padding-right: 22px;
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 28px 7px 8px;
+  background: linear-gradient(transparent, rgb(23 18 15 / 88%));
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-height: 64px;
+  text-shadow: 0 1px 3px #211a16;
 }
+.cell:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 h2, p { margin: 0; }
 h2 { font-size: 13px; line-height: 1.3; }
 p {
