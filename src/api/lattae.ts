@@ -5,7 +5,8 @@
 export type { AuthProvider, ExplorePage } from '@/mocks/api'
 export {
   demoPortfolio,
-  getAlertCodes,
+  getAccount,
+  getAlertTargets,
   getAlerts,
   getMoveDetail,
   getLastProvider,

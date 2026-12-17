@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { getPortfolio, getSession, type AuthProvider } from '@/api/lattae'
+import { getAccount, getPortfolio, getSession, type AuthProvider } from '@/api/lattae'
 import BrewStatus from '@/components/BrewStatus.vue'
 
 const ready = ref(false)
 const failed = ref(false)
 const provider = ref<AuthProvider | null>(null)
+const account = ref<Awaited<ReturnType<typeof getAccount>>>(null)
 const holdingCount = ref(0)
 const keywordCount = ref(0)
 
@@ -16,7 +17,7 @@ const providerLabel: Record<AuthProvider, string> = {
 }
 
 const accountName = computed(() =>
-  provider.value ? `${providerLabel[provider.value]} 계정` : '로그인된 계정',
+  account.value?.name ?? (provider.value ? `${providerLabel[provider.value]} 계정` : '로그인된 계정'),
 )
 
 const holdingAside = computed(() => {
@@ -29,6 +30,7 @@ async function load() {
   failed.value = false
   try {
     provider.value = await getSession()
+    account.value = await getAccount()
     const portfolio = await getPortfolio()
     holdingCount.value = portfolio?.holdings.length ?? 0
     keywordCount.value = portfolio?.keywords.length ?? 0
@@ -71,7 +73,7 @@ onMounted(load)
         </span>
         <div>
           <h2>{{ accountName }}</h2>
-          <p class="note">이 기기에 로그인되어 있습니다.</p>
+          <p class="note">{{ account?.email ?? '이 기기에 로그인되어 있습니다.' }}</p>
         </div>
       </section>
 

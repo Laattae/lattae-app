@@ -199,6 +199,7 @@ export const extraExplore: { move: Move; name: string; aliases: string[]; reel: 
       scope: seed.scope,
       causeType: seed.causeType,
       summary: seed.summary,
+      details: [],
       sources: seed.source
         ? [
             {
@@ -207,6 +208,8 @@ export const extraExplore: { move: Move; name: string; aliases: string[]; reel: 
               publisher: seed.source.publisher,
               publishedAt: day,
               url: seed.source.url,
+              role: seed.scope === 'market' || seed.scope === 'theme' ? 'context' : 'primary',
+              importance: 0.8,
             },
           ]
         : [],

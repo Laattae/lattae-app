@@ -10,12 +10,13 @@ import {
 } from '@/api/lattae'
 import BrewMark from '@/components/BrewMark.vue'
 import Disclaimer from '@/components/Disclaimer.vue'
-import type { Portfolio, Stock } from '@/types'
+import { DEFAULT_ALERT_PCT, type Portfolio, type Stock } from '@/types'
 
 interface DraftHolding {
   code: string
   name: string
   weight: number
+  alertPct: number
 }
 
 const router = useRouter()
@@ -39,7 +40,7 @@ async function search() {
 
 function add(stock: Stock) {
   if (holdings.value.some((item) => item.code === stock.code)) return
-  holdings.value.push({ code: stock.code, name: stock.name, weight: 10 })
+  holdings.value.push({ code: stock.code, name: stock.name, weight: 10, alertPct: DEFAULT_ALERT_PCT })
   query.value = ''
   results.value = []
 }
@@ -88,7 +89,7 @@ async function save() {
     return
   }
   await persist({
-    holdings: holdings.value.map((item) => ({ code: item.code, weight: Number(item.weight) })),
+    holdings: holdings.value.map((item) => ({ code: item.code, weight: Number(item.weight), alertPct: Number(item.alertPct) })),
     keywords: keywords.value,
     notificationsEnabled: notificationsEnabled.value,
   })
@@ -108,7 +109,7 @@ onMounted(async () => {
   for (const holding of existing.holdings) {
     const found = await searchStocks(holding.code)
     const stock = found.find((item) => item.code === holding.code)
-    if (stock) drafts.push({ code: stock.code, name: stock.name, weight: holding.weight })
+    if (stock) drafts.push({ code: stock.code, name: stock.name, weight: holding.weight, alertPct: holding.alertPct })
   }
   holdings.value = drafts
 })

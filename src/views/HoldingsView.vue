@@ -1,18 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getAlertCodes, getPortfolio, savePortfolio, searchCatalog, searchStocks } from '@/api/lattae'
+import { getAlertTargets, getPortfolio, savePortfolio, searchCatalog, searchStocks } from '@/api/lattae'
 import { resumePush } from '@/lib/push'
 import BrewStatus from '@/components/BrewStatus.vue'
 import ChangePct from '@/components/ChangePct.vue'
 import ConnectionMap from '@/components/ConnectionMap.vue'
 import Icon from '@/components/Icon.vue'
-import type { CatalogHit, Stock } from '@/types'
+import { DEFAULT_ALERT_PCT, type CatalogHit, type Stock } from '@/types'
 
 interface DraftHolding {
   code: string
   name: string
   weight: number
+  alertPct: number
 }
 
 const router = useRouter()
@@ -30,6 +31,10 @@ const saved = ref(false)
 const total = computed(() =>
   holdings.value.reduce((sum, item) => sum + (Number(item.weight) || 0), 0),
 )
+
+function validAlertPct(value: number) {
+  return value >= 1 && value <= 30 && Math.round(value * 2) === value * 2
+}
 
 function changeOf(code: string) {
   return catalog.value.find((item) => item.code === code)?.changePct ?? 0
@@ -49,7 +54,7 @@ async function load() {
     catalog.value = await searchCatalog('')
     holdings.value = portfolio.holdings.flatMap((holding) => {
       const hit = catalog.value.find((item) => item.code === holding.code)
-      return hit ? [{ code: hit.code, name: hit.name, weight: holding.weight }] : []
+      return hit ? [{ code: hit.code, name: hit.name, weight: holding.weight, alertPct: holding.alertPct }] : []
     })
   } catch {
     failed.value = true
@@ -67,7 +72,7 @@ function connect(stock: Stock) {
   saved.value = false
   error.value = ''
   if (connected(stock.code)) return
-  holdings.value.push({ code: stock.code, name: stock.name, weight: 10 })
+  holdings.value.push({ code: stock.code, name: stock.name, weight: 10, alertPct: DEFAULT_ALERT_PCT })
   query.value = ''
   results.value = []
 }
@@ -89,19 +94,23 @@ async function save() {
     error.value = '비중은 0보다 큰 숫자로 입력해 주세요.'
     return
   }
+  if (holdings.value.some((item) => !validAlertPct(Number(item.alertPct)))) {
+    error.value = '급변 기준은 1~30% 사이, 0.5 단위로 입력해 주세요.'
+    return
+  }
   if (total.value > 100) {
     error.value = '비중 합이 100%를 넘습니다. 합을 100 이하로 맞춰 주세요.'
     return
   }
   const portfolio = {
-    holdings: holdings.value.map((item) => ({ code: item.code, weight: Number(item.weight) })),
+    holdings: holdings.value.map((item) => ({ code: item.code, weight: Number(item.weight), alertPct: Number(item.alertPct) })),
     keywords: keywords.value,
     notificationsEnabled: notificationsEnabled.value,
   }
   await savePortfolio(portfolio)
   saved.value = true
   // 알림 종목 구독을 새 포트폴리오에 맞춘다. 실패해도 저장은 끝난 상태다.
-  if (portfolio.notificationsEnabled) void resumePush(await getAlertCodes(portfolio))
+  if (portfolio.notificationsEnabled) void resumePush(await getAlertTargets(portfolio))
 }
 
 onMounted(load)
@@ -170,9 +179,16 @@ onMounted(load)
               <input v-model.number="holding.weight" class="num" type="number" min="1" max="100" inputmode="numeric" @input="saved = false" />
               <span>%</span>
             </label>
+            <label class="alert" :title="`${holding.name}이(가) 전일 대비 이만큼 움직이면 알립니다`">
+              <span class="tag" aria-hidden="true">알림 ±</span>
+              <span class="sr-only">{{ holding.name }} 급변 알림 기준</span>
+              <input v-model.number="holding.alertPct" class="num" type="number" min="1" max="30" step="0.5" inputmode="decimal" @input="saved = false" />
+              <span>%</span>
+            </label>
             <button type="button" @click="disconnect(holding.code)">해제</button>
           </li>
         </TransitionGroup>
+        <p class="note">급변 알림은 종목마다 전일 대비 등락률이 기준(기본 ±{{ DEFAULT_ALERT_PCT }}%)을 넘으면 보냅니다.</p>
         <p class="note num">
           비중 합 {{ total }}%
           <template v-if="total < 100"> · 남은 {{ 100 - total }}%</template>
@@ -214,6 +230,8 @@ h2 { margin: 0; font-size: 15px; }
 strong, small, .note { display: block; }
 small { color: var(--muted); font-size: 12px; }
 .holdings label { display: flex; align-items: center; gap: 4px; }
+.holdings .alert input { width: 56px; }
+.tag { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .holdings input {
   width: 64px;
   min-height: 40px;

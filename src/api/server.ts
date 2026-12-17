@@ -1,0 +1,52 @@
+/**
+ * lattae-api(Spring) 경계다. 로그인한 사용자 본인의 데이터만 다룬다.
+ * 요청마다 Firebase ID 토큰을 Authorization: Bearer로 보낸다.
+ */
+import { googleIdToken } from '@/lib/auth'
+import type { Portfolio } from '@/types'
+
+const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+
+/** API 주소가 설정돼 있을 때만 서버에 저장한다. 없으면 이 기기(localStorage)에 저장한다. */
+export const serverEnabled = Boolean(baseUrl)
+
+async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  const token = await googleIdToken()
+  if (!token) throw new Error('로그인이 필요합니다')
+  return fetch(`${baseUrl}${path}`, {
+    ...init,
+    headers: { ...init.headers, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+  })
+}
+
+/** 저장된 포트폴리오. 아직 없으면 null이다. */
+export async function fetchPortfolio(): Promise<Portfolio | null> {
+  const res = await request('/api/me/portfolio')
+  if (res.status === 404) return null
+  if (!res.ok) throw new Error(`fetchPortfolio ${res.status}`)
+  return (await res.json()) as Portfolio
+}
+
+export async function putPortfolio(portfolio: Portfolio): Promise<void> {
+  const res = await request('/api/me/portfolio', { method: 'PUT', body: JSON.stringify(portfolio) })
+  if (!res.ok) throw new Error(`putPortfolio ${res.status}`)
+}
+
+/** 피드 반응 한 건. eventId가 같으면 서버는 한 번만 저장한다. */
+export async function sendReelEvent(event: {
+  eventId: string
+  cardId: string
+  code: string
+  type: 'like' | 'save' | 'skip'
+  on: boolean
+}): Promise<void> {
+  const res = await request('/api/me/reel-events', { method: 'POST', body: JSON.stringify(event) })
+  if (!res.ok) throw new Error(`sendReelEvent ${res.status}`)
+}
+
+/** 종목별 피드 선호 점수(야간 배치가 계산). 높을수록 피드 앞쪽에 둔다. */
+export async function fetchAffinity(): Promise<Record<string, number>> {
+  const res = await request('/api/me/feed/affinity')
+  if (!res.ok) throw new Error(`fetchAffinity ${res.status}`)
+  return (await res.json()) as Record<string, number>
+}
