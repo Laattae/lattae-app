@@ -1,0 +1,113 @@
+<script setup lang="ts">
+import { nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { getFeedContext } from '@/api/feed'
+import { createFeedSession } from '@/feed/session'
+import type { FeedAction, FeedHistory, FeedVideo, RankedVideo } from '@/feed/types'
+import FeedVideoCard from '@/components/FeedVideoCard.vue'
+import BrewStatus from '@/components/BrewStatus.vue'
+import Icon from '@/components/Icon.vue'
+
+const route = useRoute(), router = useRouter()
+const deck = ref<HTMLElement | null>(null)
+const rows = shallowRef<RankedVideo[]>([])
+const history = shallowRef<FeedHistory>({})
+const active = ref(0), ready = ref(false), failed = ref(false), exhausted = ref(false)
+let context: Awaited<ReturnType<typeof getFeedContext>> | undefined
+let session: ReturnType<typeof createFeedSession> | undefined
+let observer: IntersectionObserver | undefined
+let generation = 0, appending = false
+
+async function append() {
+  if (appending || !session || exhausted.value) return
+  appending = true
+  rows.value = [...rows.value, ...session.next(8)]
+  exhausted.value = session.exhausted
+  await nextTick()
+  bind()
+  appending = false
+}
+
+function bind() {
+  observer?.disconnect()
+  if (!deck.value) return
+  observer = new IntersectionObserver((entries) => {
+    const visible = entries.filter((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.6).sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0]
+    if (!visible) return
+    active.value = Number(visible.target.getAttribute('data-index'))
+    if (active.value >= rows.value.length - 3) void append()
+  }, { root: deck.value, threshold: [0.6, 0.85] })
+  deck.value.querySelectorAll('[data-index]').forEach((element) => observer?.observe(element))
+}
+
+async function load() {
+  const current = ++generation
+  observer?.disconnect()
+  rows.value = []
+  ready.value = false; failed.value = false; exhausted.value = false
+  // Old cards must flush their last playback event to the old account context.
+  await nextTick()
+  if (current !== generation) return
+  context = undefined; session = undefined; active.value = 0; appending = false
+  try {
+    const next = await getFeedContext()
+    if (current !== generation) return
+    context = next
+    history.value = { ...next.history.read() }
+    session = createFeedSession(next.catalog, next.preferences, next.history.read, String(route.params.reelId ?? ''))
+    await append()
+  } catch { if (current === generation) failed.value = true }
+  finally { if (current === generation) ready.value = true }
+}
+
+function record(video: FeedVideo, action: FeedAction) {
+  if (!context) return
+  context.history.record(video, action)
+  history.value = { ...context.history.read() }
+}
+
+function onKey(event: KeyboardEvent) {
+  if ((event.target as HTMLElement).closest('button, a, video')) return
+  if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return
+  event.preventDefault()
+  deck.value?.scrollBy({ top: (event.key === 'ArrowDown' ? 1 : -1) * deck.value.clientHeight,
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+}
+
+watch(() => route.params.reelId, () => { void load() }, { immediate: true })
+onBeforeUnmount(() => { generation++; observer?.disconnect() })
+</script>
+
+<template>
+  <div class="video-feed">
+    <h1 class="sr-only">맞춤 뉴스 피드</h1>
+    <div v-if="!rows.length" class="wait" role="status">
+      <BrewStatus v-if="!ready" kind="roast" label="뉴스를 불러오는 중" />
+      <template v-else-if="failed">
+        <p>뉴스를 불러오지 못했습니다.</p>
+        <button type="button" @click="load">다시 시도</button>
+      </template>
+      <p v-else>표시할 뉴스가 없습니다.</p>
+    </div>
+    <div v-else ref="deck" class="deck" tabindex="0" aria-label="뉴스 피드, 위아래 방향키로 이동" @keydown="onKey">
+      <article v-for="(row, index) in rows" :key="row.video.id" :data-index="index" class="item">
+        <FeedVideoCard :video="row.video" :active="index === active" :load-media="Math.abs(index - active) <= 1"
+          :liked="history[row.video.id]?.liked === true" :saved="history[row.video.id]?.saved === true"
+          :reason="row.reasons[0] ?? '새로운 뉴스'" @action="record(row.video, $event)" />
+      </article>
+      <p v-if="exhausted" class="end" role="status">준비된 뉴스를 모두 확인했습니다.</p>
+    </div>
+    <button type="button" class="back icon-btn" aria-label="뒤로" @click="router.back()"><Icon name="back" /></button>
+  </div>
+</template>
+
+<style scoped>
+.video-feed, .deck, .wait { height: 100%; }
+.video-feed { position: relative; overflow: hidden; background: #211a16; color: #f7ebda; }
+.deck { overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
+.item { height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; }
+.back { position: absolute; top: 8px; left: 8px; z-index: 3; border: 0; color: #f7ebda; background: rgb(33 26 22 / 75%); }
+.wait { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+.wait button { padding: 8px 14px; border: 1px solid currentColor; border-radius: 8px; color: inherit; background: transparent; }
+.end { padding: 20px 20px 100px; text-align: center; font-size: 13px; }
+</style>
