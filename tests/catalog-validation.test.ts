@@ -1,10 +1,13 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { validateCatalog } from '../src/feed/catalog.ts'
 
-describe('feed catalog boundary', () => {
-  const source = () => JSON.parse(readFileSync(new URL('../public/feed/catalog.json', import.meta.url), 'utf8'))
+// 목록 원본은 GCS 버킷에 있다. 로컬 사본(npm run feed:catalog)이 있을 때만 실제 목록으로 검사한다.
+const catalogFile = new URL('../public/feed/catalog.json', import.meta.url)
+
+describe('feed catalog boundary', { skip: !existsSync(catalogFile) && 'public/feed/catalog.json 없음(npm run feed:catalog)' }, () => {
+  const source = () => JSON.parse(readFileSync(catalogFile, 'utf8'))
   it('loads the actual videos with usable dates, unique article IDs and bounded tag weights', () => {
     const catalog = validateCatalog(source())
     assert.ok(catalog.items.length >= 400)

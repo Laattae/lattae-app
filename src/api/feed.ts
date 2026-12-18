@@ -8,7 +8,7 @@ import type { FeedCatalog, FeedVideo } from '@/feed/types'
 
 let pending: Promise<FeedCatalog> | undefined
 export function getFeedCatalog(): Promise<FeedCatalog> {
-  pending ??= fetch(import.meta.env.VITE_FEED_CATALOG_URL || `${import.meta.env.BASE_URL}feed/catalog.json`)
+  pending ??= fetch(import.meta.env.VITE_FEED_CATALOG_URL || '/feed-media/catalog.json')
     .then(async (response) => {
       if (!response.ok) throw new Error('뉴스를 불러오지 못했습니다.')
       return validateCatalog(await response.json())
@@ -32,7 +32,7 @@ export function feedVideoUrl(video: FeedVideo): string {
 
 export function feedPosterUrl(video: FeedVideo): string | undefined {
   if (!video.posterPath) return undefined
-  const base = (import.meta.env.VITE_FEED_POSTER_BASE_URL || `${import.meta.env.BASE_URL}feed`).replace(/\/$/, '')
+  const base = (import.meta.env.VITE_FEED_POSTER_BASE_URL || '/feed-media').replace(/\/$/, '')
   return `${base}/${video.posterPath.split('/').map(encodeURIComponent).join('/')}`
 }
 

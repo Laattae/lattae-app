@@ -2,8 +2,8 @@
 
 ## Local news video feed
 
-The search screen and `/reels` use the real video catalog in
-`public/feed/catalog.json`. Existing mock move-detail links continue to open their
+The search screen and `/reels` use the real video catalog served at
+`/feed-media/catalog.json`. Existing mock move-detail links continue to open their
 original card/reel view. Each real article appears once per feed session. The player
 loads only the active video and its immediate neighbors; the next batch is ranked
 using the most recent reactions, without moving already rendered results.
@@ -34,8 +34,10 @@ into the repository or bundled into a production build.
 The search grid uses 320px WebP frames extracted one second into each real video.
 `feed:thumbnails` requires FFmpeg on PATH, `FFMPEG_PATH`, or the existing local
 `../feed_outputs/.local/tools/ffmpeg/ffmpeg.exe`. It skips existing nonempty outputs.
-The generated 575 posters are checked in under `public/feed/thumbnails` (about 8 MB);
-the original MP4s remain outside Git. The visible tile nearest the unobscured viewport
+The catalog, posters and MP4s are **not** checked in. Their source of truth is the
+private GCS bucket that Infra's `feed-media` serves under `https://www.lattae.store/feed-media/`
+(`videos/`, `thumbnails/`, `catalog.json`; see Infra README §5). `feed:catalog` and
+`feed:thumbnails` write local copies to the git-ignored `public/feed/`. The visible tile nearest the unobscured viewport
 center plays a muted looping preview. Only one tile loads video at a time; leaving
 the viewport, hiding the tab or leaving the screen releases that video's source.
 Reduced-motion users see static posters. Automatic previews do not create watch/skip
@@ -73,20 +75,12 @@ until a backend stores those events.
 
 ### Connecting storage later
 
-Upload the MP4s preserving their catalog `mediaPath` filenames. Set the following
-Vite build variables in your local environment or CI:
-
-```dotenv
-VITE_FEED_CATALOG_URL=https://your-catalog-origin/feed/catalog.json
-VITE_FEED_MEDIA_BASE_URL=https://your-media-origin/videos
-# Optional: defaults to this app's /feed folder, whose thumbnails/ subfolder is built in.
-VITE_FEED_POSTER_BASE_URL=https://your-catalog-origin/feed
-```
-
-The catalog URL is optional when serving the checked-in catalog from the app's
-`public/feed` directory. A separate catalog origin must allow the app's fetch requests.
-The media origin should serve `video/mp4` and byte ranges. Production hosting has no
-access to `../feed_outputs`; configure and upload media before deploying this feature.
+All three are requested under `/feed-media/` (`catalog.json`, `thumbnails/feed-*.webp`,
+`feed-*.mp4`). In `npm run dev` / `preview`, `scripts/local-feed-media.mjs` serves local copies
+(`public/feed/`, `../feed_outputs/output/videos/`) with byte ranges and proxies anything missing
+to production (`FEED_MEDIA_ORIGIN`, default `https://www.lattae.store`). Production needs no build
+variables; `VITE_FEED_CATALOG_URL`, `VITE_FEED_POSTER_BASE_URL` and `VITE_FEED_MEDIA_BASE_URL`
+can still point elsewhere. Publishing new videos is an upload to the bucket — no app rebuild.
 `src/api/feed.ts` owns loading and local history, while `src/feed/ranking.ts` is pure
 recommendation logic. A future API can replace these data boundaries independently.
 
