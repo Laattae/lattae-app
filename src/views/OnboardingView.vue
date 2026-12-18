@@ -6,6 +6,7 @@ import {
   getPortfolio,
   listKeywords,
   savePortfolio,
+  getStocks,
   searchStocks,
 } from '@/api/lattae'
 import BrewMark from '@/components/BrewMark.vue'
@@ -105,13 +106,11 @@ onMounted(async () => {
   editing.value = true
   keywords.value = [...existing.keywords]
   notificationsEnabled.value = existing.notificationsEnabled
-  const drafts: DraftHolding[] = []
-  for (const holding of existing.holdings) {
-    const found = await searchStocks(holding.code)
-    const stock = found.find((item) => item.code === holding.code)
-    if (stock) drafts.push({ code: stock.code, name: stock.name, weight: holding.weight, alertPct: holding.alertPct })
-  }
-  holdings.value = drafts
+  const names = new Map((await getStocks(existing.holdings.map((holding) => holding.code))).map((stock) => [stock.code, stock.name]))
+  holdings.value = existing.holdings.flatMap((holding) => {
+    const name = names.get(holding.code)
+    return name ? [{ code: holding.code, name, weight: holding.weight, alertPct: holding.alertPct }] : []
+  })
 })
 </script>
 
@@ -147,6 +146,7 @@ onMounted(async () => {
           <button type="button" @click="add(stock)">
             {{ stock.name }}
             <small>{{ stock.code }}</small>
+            <small v-if="stock.alertMonitored === false" class="no-alert" title="실시간 감시 대상이 아니라 급변 알림이 오지 않습니다">알림 미지원</small>
           </button>
         </li>
       </ul>
@@ -304,4 +304,5 @@ h2 {
   margin: 0;
   font-weight: 700;
 }
+.no-alert { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--line, #e5ddd2); font-size: 11px; }
 </style>

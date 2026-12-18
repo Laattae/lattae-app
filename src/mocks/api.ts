@@ -1,6 +1,7 @@
 import { DEFAULT_ALERT_PCT, type AlertItem, type AlertTargets, type CatalogHit, type MoveView, type Portfolio, type Reel, type ReelCard, type ReelEvent, type Stock, type Tile } from '@/types'
 import { fetchAffinity, fetchPortfolio, putPortfolio, sendReelEvent, serverEnabled } from '@/api/server'
 import { currentGoogleUser, googleAuthEnabled, signInWithGoogle, signOutGoogle } from '@/lib/auth'
+import { stockClient } from '@/api/stocks'
 import { extraExplore, extraReels } from './explore'
 import { alerts, KEYWORDS, moves, quotes, reels, stocks } from './fixtures'
 
@@ -156,7 +157,9 @@ export async function searchCatalog(query: string): Promise<CatalogHit[]> {
   })
 }
 
+/** 종목 검색. API 주소가 있으면 종목 마스터(388종목), 없으면 목 종목에서 찾는다. */
 export async function searchStocks(query: string): Promise<Stock[]> {
+  if (stockClient.enabled) return stockClient.search(query)
   const needle = query.trim().toLowerCase().replace(/\s/g, '')
   if (!needle) return []
   return stocks.filter((stock) =>
@@ -164,6 +167,15 @@ export async function searchStocks(query: string): Promise<Stock[]> {
       value.toLowerCase().replace(/\s/g, '').includes(needle),
     ),
   )
+}
+
+/** 코드로 종목 정보(이름). 포트폴리오에 저장된 종목을 다시 보여 줄 때 쓴다. */
+export async function getStocks(codes: string[]): Promise<Stock[]> {
+  if (stockClient.enabled) return stockClient.byCodes(codes)
+  return codes.flatMap((code) => {
+    const stock = stockByCode(code)
+    return stock ? [stock] : []
+  })
 }
 
 /** 예전에 저장한 포트폴리오에는 alertPct가 없다. 없으면 기본값으로 채운다. */

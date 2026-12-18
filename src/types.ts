@@ -15,6 +15,8 @@ export interface Stock {
   aliases: string[]
   keywords: string[]
   sector: string
+  /** 종목 마스터의 알림 감시 여부. false면 급변 알림을 받을 수 없다(목 종목은 값이 없다). */
+  alertMonitored?: boolean
 }
 
 export interface Quote {

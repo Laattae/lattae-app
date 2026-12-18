@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getAlertTargets, getPortfolio, savePortfolio, searchCatalog, searchStocks } from '@/api/lattae'
+import { getAlertTargets, getPortfolio, getStocks, savePortfolio, searchCatalog, searchStocks } from '@/api/lattae'
 import { resumePush } from '@/lib/push'
 import BrewStatus from '@/components/BrewStatus.vue'
 import ChangePct from '@/components/ChangePct.vue'
@@ -51,10 +51,12 @@ async function load() {
     if (!portfolio) return
     notificationsEnabled.value = portfolio.notificationsEnabled
     keywords.value = [...portfolio.keywords]
+    // 등락률은 아직 목 시세다. 이름은 종목 마스터에서 찾는다(시세가 없는 종목도 빠뜨리지 않는다).
     catalog.value = await searchCatalog('')
+    const names = new Map((await getStocks(portfolio.holdings.map((holding) => holding.code))).map((stock) => [stock.code, stock.name]))
     holdings.value = portfolio.holdings.flatMap((holding) => {
-      const hit = catalog.value.find((item) => item.code === holding.code)
-      return hit ? [{ code: hit.code, name: hit.name, weight: holding.weight, alertPct: holding.alertPct }] : []
+      const name = names.get(holding.code)
+      return name ? [{ code: holding.code, name, weight: holding.weight, alertPct: holding.alertPct }] : []
     })
   } catch {
     failed.value = true
@@ -147,6 +149,7 @@ onMounted(load)
             <span>
               {{ stock.name }}
               <small>{{ stock.code }}</small>
+              <small v-if="stock.alertMonitored === false" class="no-alert" title="실시간 감시 대상이 아니라 급변 알림이 오지 않습니다">알림 미지원</small>
             </span>
             <button type="button" :disabled="connected(stock.code)" @click="connect(stock)">
               {{ connected(stock.code) ? '연결됨' : '연결' }}
@@ -256,4 +259,5 @@ small { color: var(--muted); font-size: 12px; }
 }
 .primary { width: 100%; }
 .error { margin: 0; font-weight: 700; }
+.no-alert { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--line, #e5ddd2); font-size: 11px; }
 </style>
