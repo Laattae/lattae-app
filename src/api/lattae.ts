@@ -25,4 +25,5 @@ export {
   signOut,
   searchCatalog,
   searchStocks,
+  getStocks,
 } from '@/mocks/api'
