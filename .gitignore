@@ -40,3 +40,6 @@ __screenshots__/
 
 # PWA dev service worker
 dev-dist
+
+# 피드 목록 · 썸네일의 원본은 GCS 버킷(Infra feed-media)이다. npm run feed:catalog · feed:thumbnails 로 만든 로컬 사본만 둔다
+/public/feed/

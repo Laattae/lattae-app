@@ -4,10 +4,14 @@ import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import { VitePWA } from 'vite-plugin-pwa'
+import { localFeedMedia } from './scripts/local-feed-media.mjs'
+
+const feedMediaProxy = { target: process.env.FEED_MEDIA_ORIGIN || 'https://www.lattae.store', changeOrigin: true }
 
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [
+    localFeedMedia(),
     vue(),
     vueDevTools(),
     VitePWA({
@@ -65,4 +69,7 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  // 피드 목록 · 썸네일 · 영상의 로컬 사본이 없으면 운영 서버에서 받아 온다(local-feed-media가 먼저 로컬 파일을 찾는다)
+  server: { proxy: { '/feed-media': feedMediaProxy } },
+  preview: { proxy: { '/feed-media': feedMediaProxy } },
 })

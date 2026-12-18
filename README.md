@@ -1,5 +1,93 @@
 # lattae-app
 
+## Local news video feed
+
+The search screen and `/reels` use the real video catalog served at
+`/feed-media/catalog.json`. Existing mock move-detail links continue to open their
+original card/reel view. Each real article appears once per feed session. The player
+loads only the active video and its immediate neighbors; the next batch is ranked
+using the most recent reactions, without moving already rendered results.
+
+```sh
+npm run feed:catalog
+npm run feed:thumbnails
+npm run dev
+npm run test:run
+npm run build
+```
+
+The importer reads these sibling project files without executing SQL or changing
+the originals:
+
+- `../feed_outputs/output/videos/feed-*.mp4`
+- `../feed_outputs/output/dump-audit-expanded.sql` (`article` and `scene` COPY data)
+- `../NewsTag/data/processed/seed_keywords.json` and `data/raw/tag_map.csv`
+- `../StocksTag/data/export/stock_tag.csv`, `data/tag_synonyms.csv`, `data/alias_manual.csv`
+
+Only completed articles whose authoritative video path exists are included. Duplicate
+renders, experimental videos, incomplete records and missing files are skipped.
+The current snapshot contains 575 videos and profiles for 351 stocks. Regenerate the
+catalog when the source snapshot or videos change. Videos are streamed from the
+sibling folder by local Vite/preview middleware with byte-range support, never copied
+into the repository or bundled into a production build.
+
+The search grid uses 320px WebP frames extracted one second into each real video.
+`feed:thumbnails` requires FFmpeg on PATH, `FFMPEG_PATH`, or the existing local
+`../feed_outputs/.local/tools/ffmpeg/ffmpeg.exe`. It skips existing nonempty outputs.
+The catalog, posters and MP4s are **not** checked in. Their source of truth is the
+private GCS bucket that Infra's `feed-media` serves under `https://www.lattae.store/feed-media/`
+(`videos/`, `thumbnails/`, `catalog.json`; see Infra README §5). `feed:catalog` and
+`feed:thumbnails` write local copies to the git-ignored `public/feed/`. The visible tile nearest the unobscured viewport
+center plays a muted looping preview. Only one tile loads video at a time; leaving
+the viewport, hiding the tab or leaving the screen releases that video's source.
+Reduced-motion users see static posters. Automatic previews do not create watch/skip
+or interest signals; opening a video and watching in the player does.
+
+### Tag recommendation baseline
+
+News themes use NewsTag's seed keyword dictionary with at least two distinct,
+non-generic keyword matches. This is a **keyword baseline**, not inference from the
+trained LR joblib model. The catalog records that distinction in `provenance`.
+Unmatched news stays untagged. Existing interests such as 바이오 and 플랫폼 map to
+바이오·제약 and 인터넷·게임.
+
+Business relevance uses StocksTag's evidence-backed product, application, customer,
+raw-material and exposure tags. Only `confidence=1` and `match_excluded=False` rows
+participate. Matching uses approved synonyms and Latin-token boundaries. Region and
+industry-code tags are not used as text matches. Stock identifiers are direct company
+mentions; a business-tag overlap is an indirect relevance signal, not a claim that
+the company is mentioned or its price will rise.
+
+Initial score: direct holding mention 6; business-tag overlap up to 4; selected
+news themes up to 3; a held stock's theme 0.8; behavior affinity clamped to ±4;
+freshness 0–1 (7-day exponential decay); recent exposure penalty up to 5 (7-day
+decay). Likes contribute 2, saves 3, ≥80% actual playback 1, quick skips −1.5;
+these signals decay over 14 days. Adjacent shared companies/themes receive penalties.
+Every fifth result reserves an exploration slot. These are configurable-in-code
+heuristics, not measured optimal weights or validated recommendation quality.
+
+Local history stores the latest reversible like/save state and bounded watch ratio
+per article, scoped by Firebase UID when available, otherwise the existing mock login
+provider. Seeking, hidden tabs and buffering do not count as watched content. Only
+successfully played videos can create watch/skip signals. Full or blocked storage
+falls back to session memory. There is no cross-device history or aggregate popularity
+until a backend stores those events.
+
+### Connecting storage later
+
+All three are requested under `/feed-media/` (`catalog.json`, `thumbnails/feed-*.webp`,
+`feed-*.mp4`). In `npm run dev` / `preview`, `scripts/local-feed-media.mjs` serves local copies
+(`public/feed/`, `../feed_outputs/output/videos/`) with byte ranges and proxies anything missing
+to production (`FEED_MEDIA_ORIGIN`, default `https://www.lattae.store`). Production needs no build
+variables; `VITE_FEED_CATALOG_URL`, `VITE_FEED_POSTER_BASE_URL` and `VITE_FEED_MEDIA_BASE_URL`
+can still point elsewhere. Publishing new videos is an upload to the bucket — no app rebuild.
+`src/api/feed.ts` owns loading and local history, while `src/feed/ranking.ts` is pure
+recommendation logic. A future API can replace these data boundaries independently.
+
+Behavior checks use Node's built-in test runner with TypeScript stripping because
+the package registry is unavailable and the cached Vitest dependency set is incomplete.
+No new runtime dependencies are required.
+
 This template should help get you started developing with Vue 3 in Vite.
 
 ## Recommended IDE Setup
