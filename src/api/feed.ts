@@ -1,10 +1,11 @@
-import { getAuth } from 'firebase/auth'
 import { getPortfolio, getSession } from '@/api/lattae'
-import { firebaseApp, firebaseConfigured } from '@/lib/firebase'
+import { getFeedRecorder } from '@/api/feed-events'
+import { queueRecommendationRun } from '@/api/recommendation-events'
+import { createRecommendationRun } from '@/feed/evaluation'
 import { validateCatalog } from '@/feed/catalog'
-import { createHistory } from '@/feed/history'
 import { recommend } from '@/feed/ranking'
-import type { FeedCatalog, FeedVideo } from '@/feed/types'
+import type { FeedCatalog, FeedVideo, RankedVideo } from '@/feed/types'
+import type { RankingContext } from '@/feed/session'
 
 let pending: Promise<FeedCatalog> | undefined
 export function getFeedCatalog(): Promise<FeedCatalog> {
@@ -17,11 +18,8 @@ export function getFeedCatalog(): Promise<FeedCatalog> {
 }
 
 export async function getFeedContext() {
-  const [catalog, portfolio, provider] = await Promise.all([getFeedCatalog(), getPortfolio(), getSession()])
-  const uid = firebaseConfigured ? getAuth(firebaseApp()).currentUser?.uid : undefined
-  let disk: Pick<Storage, 'getItem' | 'setItem'>
-  try { disk = localStorage } catch { disk = { getItem: () => null, setItem: () => {} } }
-  const history = createHistory(disk, uid ? `firebase:${uid}` : `local:${provider ?? 'guest'}`)
+  const [catalog, portfolio, provider] = await Promise.all([getFeedCatalog(), getPortfolio().catch(() => null), getSession()])
+  const history = await getFeedRecorder(catalog.items, provider)
   return { catalog, preferences: portfolio ?? { holdings: [], keywords: [] }, history }
 }
 
@@ -36,8 +34,13 @@ export function feedPosterUrl(video: FeedVideo): string | undefined {
   return `${base}/${video.posterPath.split('/').map(encodeURIComponent).join('/')}`
 }
 
-export async function discoverFeed(query = '') {
-  const context = await getFeedContext()
+export async function discoverFeed(query = '', existing?: Awaited<ReturnType<typeof getFeedContext>>) {
+  return (await discoverFeedWithContext(query, existing)).rows
+}
+
+/** 검색 화면 순위와, 그 순위를 계산할 때 쓴 입력(이력 스냅샷). 이후 페이지의 추천 실행 기록도 같은 입력을 쓴다. */
+export async function discoverFeedWithContext(query = '', existing?: Awaited<ReturnType<typeof getFeedContext>>): Promise<{ rows: RankedVideo[], ranking: RankingContext }> {
+  const context = existing ?? await getFeedContext()
   const needle = query.normalize('NFKC').toLowerCase().replace(/\s/g, '')
   const items = context.catalog.items.filter((video) => {
     if (!needle) return true
@@ -47,7 +50,19 @@ export async function discoverFeed(query = '') {
   })
   // Use full history even when a search narrows the candidates; otherwise reactions
   // to a different article about the same theme would disappear from the profile.
-  const ranked = recommend(context.catalog.items, context.catalog.stocks, context.preferences, context.history.read(), { limit: context.catalog.items.length })
+  const history = structuredClone(context.history.read())
+  const ranked = recommend(context.catalog.items, context.catalog.stocks, context.preferences, history, { limit: context.catalog.items.length })
   const matches = new Set(items.map((video) => video.id))
-  return ranked.filter((row) => matches.has(row.video.id))
+  return { rows: ranked.filter((row) => matches.has(row.video.id)), ranking: { history, excludedArticleIds: [], recentFeedIds: [], rankingOffset: 0 } }
+}
+
+/**
+ * 추천 결과를 평가용 실행(run)으로 기록하고 각 행에 recommendationId · position을 붙인다.
+ * ranking에는 이 행들을 계산할 때 실제로 쓴 입력(이력 · 제외 기사 · 최근 2개 · offset · 고정 항목)을 넘긴다.
+ */
+export async function recordRecommendation(context: Awaited<ReturnType<typeof getFeedContext>>, rows: RankedVideo[], source: 'grid' | 'player', trigger: 'initial' | 'append' | 'search', query?: string, ranking?: RankingContext): Promise<RankedVideo[]> {
+  if (!rows.length) return []
+  const run = await createRecommendationRun({catalog:context.catalog,preferences:context.preferences,rows,source,trigger,sessionId:context.history.sessionId,query,...ranking})
+  queueRecommendationRun(context.history.account, context.history.uid, run)
+  return rows.map((row, position) => ({...row, recommendationId:run.eventId, position}))
 }

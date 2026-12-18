@@ -10,6 +10,7 @@ const player = ref<HTMLVideoElement | null>(null)
 const failed = ref(false)
 const retry = ref(0)
 let watched = 0, reported = -1, lastTime = 0, lastWall = 0
+let entered = false, didPlay = false, playbackId = crypto.randomUUID()
 
 function resetSample() {
   lastTime = player.value?.currentTime ?? 0
@@ -23,11 +24,12 @@ function sample() {
   const elapsed = (performance.now() - lastWall) / 1000
   if (delta > 0) watched = Math.min(props.video.durationSeconds, watched + Math.min(delta, elapsed * video.playbackRate + 0.1))
   resetSample()
+  if (watched - Math.max(0, reported) >= 5) flush()
 }
 
 function flush() {
-  if (watched <= 0 || watched === reported) return
-  emit('action', { type: 'view', watchedSeconds: watched })
+  if (!didPlay || watched === reported) return
+  emit('action', { type: 'view', watchedSeconds: watched, playbackId })
   reported = watched
 }
 
@@ -44,10 +46,18 @@ function pause() {
 }
 
 async function syncPlayback() {
+  // Run before v-if removes a distant player's element after a scroll jump.
+  if (!props.active) {
+    player.value?.pause(); flush(); entered = false
+  }
   await nextTick()
   const video = player.value
   if (!video) return
   if (props.active && !document.hidden) {
+    if (!entered) {
+      entered = true; didPlay = false; watched = 0; reported = -1; playbackId = crypto.randomUUID()
+      emit('action', { type: 'impression' })
+    }
     resetSample()
     // Muted inline autoplay may still be blocked; native controls remain usable.
     await video.play().catch(() => {})
@@ -55,9 +65,10 @@ async function syncPlayback() {
 }
 
 function visibility() { void syncPlayback() }
+function playing() { didPlay = true; resetSample() }
 watch(() => [props.active, props.loadMedia, retry.value], () => { void syncPlayback() }, { immediate: true })
-onMounted(() => document.addEventListener('visibilitychange', visibility))
-onBeforeUnmount(() => { flush(); player.value?.pause(); document.removeEventListener('visibilitychange', visibility) })
+onMounted(() => { document.addEventListener('visibilitychange', visibility); window.addEventListener('pagehide', pause) })
+onBeforeUnmount(() => { pause(); player.value?.pause(); document.removeEventListener('visibilitychange', visibility); window.removeEventListener('pagehide', pause) })
 </script>
 
 <template>
@@ -73,7 +84,7 @@ onBeforeUnmount(() => { flush(); player.value?.pause(); document.removeEventList
       controls
       playsinline
       muted
-      @playing="resetSample"
+      @playing="playing"
       @timeupdate="sample"
       @seeking="resetSample"
       @seeked="resetSample"
@@ -92,7 +103,7 @@ onBeforeUnmount(() => { flush(); player.value?.pause(); document.removeEventList
       <div class="meta">
         <span>{{ video.source === 'HANKYUNG' ? '한국경제' : video.source }}</span>
         <time v-if="video.publishedAt" :datetime="video.publishedAt">{{ video.publishedAt.slice(0, 10) }}</time>
-        <a v-if="video.sourceUrl" :href="video.sourceUrl" target="_blank" rel="noopener noreferrer">기사 원문<span class="sr-only"> (새 탭)</span></a>
+        <a v-if="video.sourceUrl" :href="video.sourceUrl" target="_blank" rel="noopener noreferrer" @click="emit('action', { type: 'click' })">기사 원문<span class="sr-only"> (새 탭)</span></a>
       </div>
       <div class="tags" aria-label="뉴스 주제">
         <span v-for="tag in video.newsTags" :key="tag.key">{{ tag.label }}</span>

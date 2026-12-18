@@ -1,6 +1,7 @@
 import { DEFAULT_ALERT_PCT, type AlertItem, type AlertTargets, type CatalogHit, type MoveView, type Portfolio, type Reel, type ReelCard, type ReelEvent, type Stock, type Tile } from '@/types'
 import { fetchAffinity, fetchPortfolio, putPortfolio, sendReelEvent, serverEnabled } from '@/api/server'
 import { currentGoogleUser, googleAuthEnabled, signInWithGoogle, signOutGoogle } from '@/lib/auth'
+import { fetchLiveMove } from '@/api/alert'
 import { extraExplore, extraReels } from './explore'
 import { alerts, KEYWORDS, moves, quotes, reels, stocks } from './fixtures'
 
@@ -252,9 +253,13 @@ export async function getMoves(portfolio: Portfolio): Promise<MoveView[]> {
     .sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct))
 }
 
+/** 알림 링크의 moveId(UUID)는 lattae-alert의 실제 설명을, 그 밖의 id는 예시(목) 데이터를 보여 준다. */
 export async function getMoveDetail(id: string): Promise<MoveView | null> {
   const portfolio = await getPortfolio()
-  return toView(id, portfolio ?? { holdings: [], keywords: [], notificationsEnabled: false })
+  const live = await fetchLiveMove(id, (code) => (portfolio ? weightOf(portfolio, code) : null))
+  if (live !== undefined) return live
+  const view = toView(id, portfolio ?? { holdings: [], keywords: [], notificationsEnabled: false })
+  return view && { ...view, provenance: 'mock' }
 }
 
 export async function getWatchGrid(portfolio: Portfolio): Promise<Tile[]> {

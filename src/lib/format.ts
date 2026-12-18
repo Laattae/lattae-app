@@ -32,6 +32,7 @@ export function causeLabel(cause: CauseType): string {
     policy: '정책',
     theme: '테마',
     market: '시장 전체',
+    stock: '종목 고유',
     unknown: '원인 미확인',
   }
   return labels[cause]
