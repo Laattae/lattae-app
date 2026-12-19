@@ -32,6 +32,30 @@ export async function putPortfolio(portfolio: Portfolio): Promise<void> {
   if (!res.ok) throw new Error(`putPortfolio ${res.status}`)
 }
 
+/** 급등 알림함 한 건(lattae-api GET /api/me/alerts). 내 종목 · 내 기준 % · 종목을 넣은 뒤의 급변만 온다. */
+export interface InboxAlert {
+  moveId: string
+  code: string
+  name: string
+  direction: 'up' | 'down'
+  changePct: number
+  thresholdPct: number
+  /** 내 기준 칸에 닿아 푸시가 나간 시각 */
+  alertedAt: string
+  tradingDate: string
+  scope: string
+  causeStatus: string
+  causeSummary: string
+  /** 시뮬레이터 · 수동 트리거로 만든 급변(테스트 기간에만 온다) */
+  simulated: boolean
+}
+
+export async function fetchAlerts(days = 30): Promise<InboxAlert[]> {
+  const res = await request(`/api/me/alerts?days=${days}`)
+  if (!res.ok) throw new Error(`fetchAlerts ${res.status}`)
+  return ((await res.json()) as { alerts: InboxAlert[] }).alerts
+}
+
 /** 피드 반응 한 건. eventId가 같으면 서버는 한 번만 저장한다. */
 export async function sendReelEvent(event: {
   eventId: string
