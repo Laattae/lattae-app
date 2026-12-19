@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineProps<{
-  name: 'home' | 'reels' | 'bell' | 'back' | 'search' | 'user' | 'heart' | 'bookmark'
+  name: 'home' | 'reels' | 'bell' | 'back' | 'search' | 'user' | 'heart' | 'bookmark' | 'play' | 'sound' | 'mute'
   filled?: boolean
 }>()
 </script>
@@ -50,6 +50,12 @@ defineProps<{
       stroke-linejoin="round"
       :fill="filled ? 'currentColor' : 'none'"
     />
+    <path v-else-if="name === 'play'" d="M8 5.5v13l10.5-6.5L8 5.5Z" fill="currentColor" />
+    <g v-else-if="name === 'sound' || name === 'mute'" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3v-5Z" />
+      <path v-if="name === 'sound'" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+      <path v-else d="m15.5 9.5 5 5m0-5-5 5" />
+    </g>
     <g v-else stroke="currentColor" stroke-width="1.7">
       <circle cx="12" cy="8" r="3.2" />
       <path d="M5.5 19.2c1.2-2.8 3.5-4.2 6.5-4.2s5.3 1.4 6.5 4.2" stroke-linecap="round" />
