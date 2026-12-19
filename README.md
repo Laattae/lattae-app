@@ -1,5 +1,11 @@
 # lattae-app
 
+## 재생 집계와 운영 숨김
+
+실제 전경 player에서 최소1ms의 진행이 발생하면 안정적인 playbackId와 `play` 이벤트를 기록합니다. 완료 후 다시 시작하면 새 playbackId/replay=true로 기록합니다. 일시정지·재개·seek·버퍼링과 시청 heartbeat는 새 조회가 아닙니다. 그리드 썸네일 미리보기와 관리자 미리보기는 집계하지 않습니다. 기존 계정별 IndexedDB 재전송과 ACK 삭제 정책은 유지합니다.
+
+API/Flyway V7을 먼저 반영하세요. API가 설정돼 있으면 `/api/feed/visibility`의 숨김 목록을 실제 카탈로그 context에 적용해 추천·검색·선택 피드에서 제외합니다. 설정된 API 조회 실패는 숨김을 무시하는 대신 오류로 표시합니다. 원본 미디어 접근 권한을 차단하는 기능은 아닙니다.
+
 ## Production data
 
 The app uses Firebase Google sign-in, the configured stock master API, server portfolio

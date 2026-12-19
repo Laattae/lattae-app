@@ -18,7 +18,7 @@ export function createHistory(storage: StorageLike, account: string) {
           updatedAt: Math.max(0, Number(entry.updatedAt)), liked: entry.liked === true, saved: entry.saved === true, skipped: entry.skipped === true }
         if (entry.clocks && typeof entry.clocks === 'object') {
           const clocks: NonNullable<FeedHistory[string]['clocks']> = {}
-          for (const type of ['impression','click','view','like','save'] as const) {
+          for (const type of ['impression','click','play','view','like','save'] as const) {
             const clock = (entry.clocks as Record<string, unknown>)[type] as Record<string, unknown> | undefined
             if (clock && typeof clock.occurredAt === 'number' && Number.isFinite(clock.occurredAt) && typeof clock.sequence === 'number' && Number.isSafeInteger(clock.sequence) && typeof clock.eventId === 'string') {
               clocks[type] = { occurredAt:clock.occurredAt, sequence:clock.sequence, eventId:clock.eventId }

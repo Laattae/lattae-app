@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { feedPosterUrl, feedVideoUrl } from '@/api/feed'
 import { sourceProfile } from '@/feed/source'
+import { createPlaybackTracker } from '@/feed/playback'
 import type { FeedAction, FeedVideo } from '@/feed/types'
 import Icon from './Icon.vue'
 
@@ -16,60 +17,30 @@ const paused = ref(true)
 const muted = ref(true)
 const detailId = `feed-detail-${useId()}`
 const profile = computed(() => sourceProfile(props.video.source))
-let watched = 0, reported = -1, lastTime = 0, lastWall = 0
-let entered = false, didPlay = false, playbackId = crypto.randomUUID()
-
-function resetSample() {
-  lastTime = player.value?.currentTime ?? 0
-  lastWall = performance.now()
-}
-
-function sample() {
+let entered = false
+const tracking = createPlaybackTracker(props.video.durationSeconds, action => emit('action', action))
+function currentSample() {
   const video = player.value
-  if (!video || !props.active || document.hidden || video.paused || video.seeking) { resetSample(); return }
-  const delta = video.currentTime - lastTime
-  const elapsed = (performance.now() - lastWall) / 1000
-  if (delta > 0) watched = Math.min(props.video.durationSeconds, watched + Math.min(delta, elapsed * video.playbackRate + 0.1))
-  resetSample()
-  if (watched - Math.max(0, reported) >= 5) flush()
+  return { currentTime: video?.currentTime ?? 0, now: performance.now(), active: props.active,
+    visible: !document.hidden, paused: video?.paused ?? true, seeking: video?.seeking ?? false, playbackRate: video?.playbackRate ?? 1 }
 }
-
-function flush() {
-  if (!didPlay || watched === reported) return
-  emit('action', { type: 'view', watchedSeconds: watched, playbackId })
-  reported = watched
-}
-
-function pause() {
-  // timeupdate normally samples before pause; include only the remaining playing
-  // interval, never a seek, an inactive/hidden interval or buffering.
-  const video = player.value
-  if (video && props.active && !document.hidden && !video.seeking && lastWall) {
-    const delta = video.currentTime - lastTime
-    if (delta > 0) watched = Math.min(props.video.durationSeconds, watched + Math.min(delta, (performance.now() - lastWall) / 1000 * video.playbackRate + 0.1))
-  }
-  resetSample()
-  flush()
-}
-
+function sample() { tracking.sample(currentSample()) }
+function pause() { tracking.pause(currentSample()) }
+function seeking() { tracking.seeking(currentSample()) }
+function seeked() { tracking.seeked(currentSample()) }
+function waiting() { tracking.waiting(currentSample()) }
+function ended() { tracking.ended(currentSample()) }
+function mediaError() { failed.value = true; tracking.fail() }
 async function syncPlayback() {
-  // Run before v-if removes a distant player's element after a scroll jump.
-  if (!props.active) {
-    player.value?.pause(); flush(); entered = false
-  }
+  if (!props.active) { player.value?.pause(); tracking.leave(); entered = false }
   await nextTick()
   const video = player.value
   if (!video) return
   if (props.active && !document.hidden) {
-    if (!entered) {
-      entered = true; didPlay = false; watched = 0; reported = -1; playbackId = crypto.randomUUID()
-      emit('action', { type: 'impression' })
-    }
-    resetSample()
+    if (!entered) { entered = true; tracking.enter(currentSample()); emit('action', { type: 'impression' }) }
     video.muted = muted.value
-    // Muted inline autoplay may still be blocked; tapping the video starts playback.
     await video.play().catch(() => {})
-  } else { video.pause(); flush() }
+  } else { video.pause(); pause() }
 }
 
 function togglePlay() {
@@ -85,11 +56,11 @@ function toggleMute() {
 }
 
 function visibility() { void syncPlayback() }
-function playing() { didPlay = true; resetSample() }
+function playing() { tracking.playing(currentSample()) }
 watch(() => [props.active, props.loadMedia, retry.value], () => { void syncPlayback() }, { immediate: true })
 watch(() => props.active, (active) => { if (!active) open.value = false })
 onMounted(() => { document.addEventListener('visibilitychange', visibility); window.addEventListener('pagehide', pause) })
-onBeforeUnmount(() => { pause(); player.value?.pause(); document.removeEventListener('visibilitychange', visibility); window.removeEventListener('pagehide', pause) })
+onBeforeUnmount(() => { pause(); tracking.leave(); player.value?.pause(); document.removeEventListener('visibilitychange', visibility); window.removeEventListener('pagehide', pause) })
 </script>
 
 <template>
@@ -107,12 +78,12 @@ onBeforeUnmount(() => { pause(); player.value?.pause(); document.removeEventList
       @play="paused = false"
       @playing="playing"
       @timeupdate="sample"
-      @seeking="resetSample"
-      @seeked="resetSample"
-      @waiting="resetSample"
+      @seeking="seeking"
+      @seeked="seeked"
+      @waiting="waiting"
       @pause="paused = true; pause()"
-      @ended="paused = true; flush()"
-      @error="failed = true"
+      @ended="paused = true; ended()"
+      @error="mediaError"
     ></video>
     <div v-else-if="failed" class="media-error" role="alert">
       <p>영상을 불러오지 못했습니다.</p>

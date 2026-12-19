@@ -6,6 +6,7 @@ import { validateCatalog } from '@/feed/catalog'
 import { recommend } from '@/feed/ranking'
 import type { FeedCatalog, FeedVideo, RankedVideo } from '@/feed/types'
 import type { RankingContext } from '@/feed/session'
+import { fetchFeedVisibility } from '@/feed/visibility'
 
 let pending: Promise<FeedCatalog> | undefined
 export function getFeedCatalog(): Promise<FeedCatalog> {
@@ -18,7 +19,8 @@ export function getFeedCatalog(): Promise<FeedCatalog> {
 }
 
 export async function getFeedContext() {
-  const [catalog, portfolio, provider] = await Promise.all([getFeedCatalog(), getPortfolio().catch(() => null), getSession()])
+  const [original, portfolio, provider, hidden] = await Promise.all([getFeedCatalog(), getPortfolio().catch(() => null), getSession(),fetchFeedVisibility(import.meta.env.VITE_API_BASE_URL??'',url=>fetch(url))])
+  const catalog={...original,items:original.items.filter(video=>!hidden.has(video.id))}
   const history = await getFeedRecorder(catalog.items, provider)
   return { catalog, preferences: portfolio ?? { holdings: [], keywords: [] }, history }
 }
