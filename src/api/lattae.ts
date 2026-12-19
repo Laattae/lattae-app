@@ -1,5 +1,5 @@
 import { createApplicationApi } from './application'
-import { fetchPortfolio, putPortfolio, serverEnabled } from './server'
+import { fetchAlerts, fetchPortfolio, putPortfolio, serverEnabled } from './server'
 import { currentGoogleUser, googleAuthEnabled, signInWithGoogle, signOutGoogle } from '@/lib/auth'
 import { stockClient } from './stocks'
 import { fetchLiveMove } from './alert'
@@ -11,7 +11,7 @@ const storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
 }
 const api = createApplicationApi({ storage, currentUser: currentGoogleUser, googleAuthEnabled,
   signInGoogle: signInWithGoogle, signOutGoogle: signOutGoogle, serverEnabled, fetchPortfolio, putPortfolio,
-  stocks: stockClient, fetchLiveMove })
+  stocks: stockClient, fetchLiveMove, fetchAlerts: () => fetchAlerts() })
 export const { getSession, getAccount, getLastProvider, signIn, signOut, getPortfolio, savePortfolio,
   listKeywords, searchStocks, getStocks, getAlertTargets, getMoveDetail, getMoves, getAlerts, getWatchGrid,
   searchCatalog, getReels, listExplore, listExplorePage, postFeedback, postReelEvent } = api

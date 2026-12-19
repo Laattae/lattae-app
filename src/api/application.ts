@@ -1,5 +1,6 @@
 import { DEFAULT_ALERT_PCT, type AlertItem, type AlertTargets, type CatalogHit, type MoveView, type Portfolio, type Reel, type ReelEvent, type Stock, type Tile } from '../types.ts'
 import { isLiveMoveId } from '../explain/live.ts'
+import type { InboxAlert } from './server.ts'
 
 export type AuthProvider = 'google'
 export interface ExploreEntry { id: string; code: string; name: string; aliases: string[]; reelId: string; changePct: number; summary: string | null; reel: Reel }
@@ -16,6 +17,19 @@ interface Dependencies {
   putPortfolio: (portfolio: Portfolio) => Promise<void>
   stocks: { enabled: boolean; search: (query: string) => Promise<Stock[]>; byCodes: (codes: string[]) => Promise<Stock[]> }
   fetchLiveMove: (id: string, weightOf: (code: string) => number | null) => Promise<MoveView | null>
+  /** 로그인 사용자의 급등 알림함(lattae-api). 서버가 없으면 부르지 않는다. */
+  fetchAlerts: () => Promise<InboxAlert[]>
+}
+
+/** 알림함 한 건 → 홈 화면 알림. 제목은 푸시와 같은 모양이다(모의 급변은 [모의]). */
+export function toAlertItem(a: InboxAlert): AlertItem {
+  const sign = a.changePct > 0 ? '+' : ''
+  const verb = a.direction === 'up' ? '급등' : '급락'
+  return {
+    id: a.moveId, moveId: a.moveId, code: a.code, name: a.name, receivedAt: a.alertedAt, updatedAt: null,
+    status: a.causeStatus === 'CONFIRMED' ? 'confirmed' : 'unknown', earlierStatus: null,
+    text: `${a.simulated ? '[모의] ' : ''}${a.name} ${verb} (${sign}${a.changePct.toFixed(1)}%)`,
+  }
 }
 
 /** Missing integrations return empty collections, never invented records. */
@@ -36,6 +50,10 @@ export function createApplicationApi(deps: Dependencies) {
     const user = await deps.currentUser()
     if (user && deps.serverEnabled) return deps.fetchPortfolio()
     return readDraft(draftKey(user?.uid))
+  }
+  async function inbox(): Promise<InboxAlert[]> {
+    const user = await deps.currentUser()
+    return user && deps.serverEnabled ? deps.fetchAlerts() : []
   }
   return {
     async getSession(): Promise<AuthProvider | null> { return deps.googleAuthEnabled && await deps.currentUser() ? 'google' : null },
@@ -67,8 +85,15 @@ export function createApplicationApi(deps: Dependencies) {
       return deps.fetchLiveMove(id, code => portfolio?.holdings.find(h => h.code === code)?.weight ?? null)
     },
     // List/quote/legacy-card services do not exist yet. Real video feeds use feed.ts.
-    async getMoves(_portfolio: Portfolio): Promise<MoveView[]> { return [] },
-    async getAlerts(_portfolio: Portfolio): Promise<AlertItem[]> { return [] },
+    // 급변 = 알림함에 있는 급변의 상세. 알림함은 서버가 계정별로 거른다(내 종목 · 내 기준 · 넣은 뒤).
+    async getMoves(portfolio: Portfolio): Promise<MoveView[]> {
+      const alerts = await inbox()
+      const weightOf = (code: string) => portfolio.holdings.find(h => h.code === code)?.weight ?? null
+      const ids = [...new Set(alerts.map(a => a.moveId))]
+      const moves = await Promise.all(ids.map(id => deps.fetchLiveMove(id, weightOf)))
+      return moves.filter((m): m is MoveView => m !== null)
+    },
+    async getAlerts(_portfolio: Portfolio): Promise<AlertItem[]> { return (await inbox()).map(toAlertItem) },
     async getWatchGrid(_portfolio: Portfolio): Promise<Tile[]> { return [] },
     async searchCatalog(_query: string): Promise<CatalogHit[]> { return [] },
     async getReels(_reelId?: string): Promise<Reel[]> { return [] },
