@@ -1,29 +1,17 @@
-/**
- * 화면이 의존하는 API 경계다.
- * 지금은 목 데이터를 반환한다. 백엔드가 생기면 이 파일의 구현만 교체한다.
- */
-export type { AuthProvider, ExplorePage } from '@/mocks/api'
-export {
-  demoPortfolio,
-  getAccount,
-  getAlertTargets,
-  getAlerts,
-  getMoveDetail,
-  getLastProvider,
-  getMoves,
-  getSession,
-  listExplore,
-  listExplorePage,
-  getPortfolio,
-  getReels,
-  getWatchGrid,
-  listKeywords,
-  postFeedback,
-  postReelEvent,
-  savePortfolio,
-  signIn,
-  signOut,
-  searchCatalog,
-  searchStocks,
-  getStocks,
-} from '@/mocks/api'
+import { createApplicationApi } from './application'
+import { fetchPortfolio, putPortfolio, serverEnabled } from './server'
+import { currentGoogleUser, googleAuthEnabled, signInWithGoogle, signOutGoogle } from '@/lib/auth'
+import { stockClient } from './stocks'
+import { fetchLiveMove } from './alert'
+
+export type { AuthProvider, ExplorePage } from './application'
+const storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
+  getItem: key => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value),
+  removeItem: key => localStorage.removeItem(key),
+}
+const api = createApplicationApi({ storage, currentUser: currentGoogleUser, googleAuthEnabled,
+  signInGoogle: signInWithGoogle, signOutGoogle: signOutGoogle, serverEnabled, fetchPortfolio, putPortfolio,
+  stocks: stockClient, fetchLiveMove })
+export const { getSession, getAccount, getLastProvider, signIn, signOut, getPortfolio, savePortfolio,
+  listKeywords, searchStocks, getStocks, getAlertTargets, getMoveDetail, getMoves, getAlerts, getWatchGrid,
+  searchCatalog, getReels, listExplore, listExplorePage, postFeedback, postReelEvent } = api

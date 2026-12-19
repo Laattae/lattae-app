@@ -32,6 +32,7 @@ describe('live move explanation', () => {
   it('shows unconfirmed explanations as unknown cause', () => {
     assert.equal(toMoveView(alertMove({ causeType: 'STOCK', causeStatus: 'UNCONFIRMED' }), null).causeType, 'unknown')
     assert.equal(toMoveView(alertMove({ causeSummary: '' }), null).summary, null)
+    assert.equal(toMoveView(alertMove({ price: null }), null).close, null)
   })
 })
 

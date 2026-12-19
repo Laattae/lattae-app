@@ -1,8 +1,8 @@
 /**
  * lattae-alert(Django) 경계다. 푸시 토큰 · 구독 종목, 그리고 급변 상세(실제 원인 설명)를 다룬다.
  */
-import type { AlertTargets, MoveView } from '@/types'
-import { isLiveMoveId, toMoveView, type AlertMove } from '@/explain/live'
+import type { AlertTargets } from '@/types'
+import { createLiveMoveClient } from '@/explain/live-client'
 
 const baseUrl = (import.meta.env.VITE_ALERT_BASE_URL ?? 'http://localhost:8000').replace(/\/$/, '')
 
@@ -22,14 +22,7 @@ export async function unregisterDevice(token: string): Promise<void> {
 }
 
 /**
- * 실제 급변 상세(GET /v1/moves/{id}). UUID가 아니면 undefined(예시 데이터로 넘긴다),
+ * 실제 급변 상세(GET /v1/moves/{id}). UUID가 아니면 null,
  * 서버에 없으면 null, 네트워크 · 서버 오류는 예외다(화면이 '다시 시도'를 보여 준다).
  */
-export async function fetchLiveMove(id: string, weightOf: (code: string) => number | null): Promise<MoveView | null | undefined> {
-  if (!isLiveMoveId(id)) return undefined
-  const res = await fetch(`${baseUrl}/v1/moves/${encodeURIComponent(id)}`)
-  if (res.status === 404) return null
-  if (!res.ok) throw new Error(`fetchLiveMove ${res.status}`)
-  const move = (await res.json()) as AlertMove
-  return toMoveView(move, weightOf(move.code))
-}
+export const fetchLiveMove = createLiveMoveClient(baseUrl, url => fetch(url))
