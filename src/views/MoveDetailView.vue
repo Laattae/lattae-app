@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getMoveDetail } from '@/api/lattae'
+import { recordExplanation } from '@/api/explanation-events'
 import BrewMark from '@/components/BrewMark.vue'
 import BrewStatus from '@/components/BrewStatus.vue'
 import CauseBadge from '@/components/CauseBadge.vue'
@@ -19,6 +20,8 @@ const move = ref<MoveView | null>(null)
 const ready = ref(false)
 const failed = ref(false)
 
+const vote = ref<'up' | 'down' | null>(null)
+
 const moveId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''))
 const sources = computed(() => byImportance(move.value?.sources ?? []))
 
@@ -27,11 +30,25 @@ async function load() {
   failed.value = false
   try {
     move.value = await getMoveDetail(moveId.value)
+    vote.value = null
+    // 평가 데이터: 이 화면에서 설명을 실제로 본 것(노출). live/mock을 나눠 기록한다.
+    if (move.value) recordExplanation(move.value, 'impression')
   } catch {
     failed.value = true
   } finally {
     ready.value = true
   }
+}
+
+function openEvidence(id: string) {
+  if (move.value) recordExplanation(move.value, 'evidence_click', { evidenceId: id })
+}
+
+/** 도움 됨/안 됨(같은 버튼을 다시 누르면 취소). 사용자 평가이고 설명이 사실로 맞는지의 정답은 아니다. */
+function rate(next: 'up' | 'down') {
+  if (!move.value) return
+  vote.value = vote.value === next ? null : next
+  recordExplanation(move.value, 'feedback', { value: vote.value ?? 'none' })
 }
 
 watch(moveId, load, { immediate: true })
@@ -65,6 +82,7 @@ watch(moveId, load, { immediate: true })
 
       <section>
         <h3>원인</h3>
+        <p v-if="move.provenance !== 'live'" class="note sample">예시 데이터입니다. 실제 분석 결과가 아닙니다.</p>
         <p class="lead">{{ move.summary ?? UNKNOWN_LINE }}</p>
         <ul v-if="move.details.length" class="details">
           <li v-for="(line, i) in move.details" :key="i">{{ line }}</li>
@@ -77,7 +95,7 @@ watch(moveId, load, { immediate: true })
         <ol v-else class="sources">
           <li v-for="source in sources" :key="source.id" :data-role="source.role">
             <span class="role">{{ ROLE_LABEL[source.role] }}</span>
-            <a :href="source.url" target="_blank" rel="noopener noreferrer">
+            <a :href="source.url" target="_blank" rel="noopener noreferrer" @click="openEvidence(source.id)">
               {{ source.title }}
               <span class="sr-only">(새 탭)</span>
             </a>
@@ -85,6 +103,15 @@ watch(moveId, load, { immediate: true })
             <p class="note">{{ source.publisher }} · {{ formatWhen(source.publishedAt) }}</p>
           </li>
         </ol>
+      </section>
+
+      <section class="rate" aria-label="설명 평가">
+        <h3>이 설명이 도움이 됐나요?</h3>
+        <div class="rate-buttons">
+          <button type="button" :aria-pressed="vote === 'up'" @click="rate('up')">도움 됐어요</button>
+          <button type="button" :aria-pressed="vote === 'down'" @click="rate('down')">아쉬워요</button>
+        </div>
+        <p v-if="vote" class="note" role="status">의견을 남겼습니다. 다시 누르면 취소됩니다.</p>
       </section>
 
       <ConnectionMap
@@ -115,4 +142,8 @@ h3 small { display: inline; margin-left: 6px; font-size: 12px; font-weight: 500;
 .sources a { text-decoration: underline; text-underline-offset: 2px; }
 .role { font-size: 12px; font-weight: 700; color: var(--muted); }
 .reason { font-size: 14px; }
+.sample { margin: 0 0 6px; }
+.rate-buttons { display: flex; gap: 8px; }
+.rate-buttons button { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font: inherit; cursor: pointer; }
+.rate-buttons button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: #4a2c1d; font-weight: 700; }
 </style>

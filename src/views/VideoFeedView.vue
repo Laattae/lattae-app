@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getFeedContext } from '@/api/feed'
+import { getFeedContext, recordRecommendation } from '@/api/feed'
+import { feedAccountEpoch } from '@/api/feed-events'
 import { createFeedSession } from '@/feed/session'
 import type { FeedAction, FeedHistory, FeedVideo, RankedVideo } from '@/feed/types'
 import FeedVideoCard from '@/components/FeedVideoCard.vue'
@@ -21,7 +22,11 @@ let generation = 0, appending = false
 async function append() {
   if (appending || !session || exhausted.value) return
   appending = true
-  rows.value = [...rows.value, ...session.next(8)]
+  const current = generation, previous = session
+  const { rows: next, context: ranking } = session.nextWithContext(8)
+  const batch = await recordRecommendation(context!, next, 'player', rows.value.length ? 'append' : 'initial', undefined, ranking)
+  if (current !== generation || session !== previous) return
+  rows.value = [...rows.value, ...batch]
   exhausted.value = session.exhausted
   await nextTick()
   bind()
@@ -60,9 +65,9 @@ async function load() {
   finally { if (current === generation) ready.value = true }
 }
 
-function record(video: FeedVideo, action: FeedAction) {
+function record(row: RankedVideo, action: FeedAction) {
   if (!context) return
-  context.history.record(video, action)
+  context.history.record(row.video, action, 'player', row)
   history.value = { ...context.history.read() }
 }
 
@@ -75,6 +80,7 @@ function onKey(event: KeyboardEvent) {
 }
 
 watch(() => route.params.reelId, () => { void load() }, { immediate: true })
+watch(feedAccountEpoch, () => { void load() })
 onBeforeUnmount(() => { generation++; observer?.disconnect() })
 </script>
 
@@ -93,7 +99,7 @@ onBeforeUnmount(() => { generation++; observer?.disconnect() })
       <article v-for="(row, index) in rows" :key="row.video.id" :data-index="index" class="item">
         <FeedVideoCard :video="row.video" :active="index === active" :load-media="Math.abs(index - active) <= 1"
           :liked="history[row.video.id]?.liked === true" :saved="history[row.video.id]?.saved === true"
-          :reason="row.reasons[0] ?? '새로운 뉴스'" @action="record(row.video, $event)" />
+          :reason="row.reasons[0] ?? '새로운 뉴스'" @action="record(row, $event)" />
       </article>
       <p v-if="exhausted" class="end" role="status">준비된 뉴스를 모두 확인했습니다.</p>
     </div>

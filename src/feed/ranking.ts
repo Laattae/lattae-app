@@ -9,9 +9,9 @@ export function updateReaction(previous: Reaction | undefined, video: FeedVideo,
     next.watchRatio = Math.max(next.watchRatio, Math.min(1, seconds / Math.max(1, video.durationSeconds)))
     next.skipped = seconds < 2 && next.watchRatio < 0.1
   } else {
-    next.seenAt ||= now
+    next.seenAt = now
     if (action.type === 'like') next.liked = action.on
-    else next.saved = action.on
+    else if (action.type === 'save') next.saved = action.on
   }
   return next
 }

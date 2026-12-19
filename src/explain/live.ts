@@ -1,0 +1,55 @@
+/**
+ * lattae-alert GET /v1/moves/{id}(실제 급변 · 원인 설명) → 앱 화면 모델.
+ * 예시(목) 데이터와 섞이지 않게 provenance='live'와 설명 실행 기록 id(explanationRunId)를 함께 둔다.
+ */
+import type { CauseType, MoveScope, MoveView, Source, SourceRole } from '../types.ts'
+
+export interface AlertMove {
+  moveId: string
+  code: string
+  name: string
+  changePct: number
+  price: number | null
+  direction: 'up' | 'down'
+  tradingDate: string
+  scope: string
+  causeType: 'MARKET' | 'THEME' | 'STOCK' | 'UNKNOWN' | ''
+  causeStatus: string
+  causeSummary: string
+  causeDetails: string[]
+  evidence: { docId: string; source: string; title: string; url: string; publishedAt?: string | null; role?: string; importance?: number; reason?: string }[]
+  explainVersion: number
+  generator: string
+  explanationRunId: string | null
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const isLiveMoveId = (id: string) => UUID.test(id)
+
+const CAUSE: Record<string, CauseType> = { MARKET: 'market', THEME: 'theme', STOCK: 'stock', UNKNOWN: 'unknown' }
+const PUBLISHER: Record<string, string> = { dart: '공시', DART: '공시', HANKYUNG: '한국경제', hk: '한국경제', gnews: '뉴스' }
+const ROLES: SourceRole[] = ['primary', 'supporting', 'context']
+
+export function toMoveView(m: AlertMove, weight: number | null): MoveView {
+  const scope = m.scope.toLowerCase()
+  const sources: Source[] = m.evidence.map((e, i) => ({
+    id: e.docId,
+    title: e.title,
+    publisher: PUBLISHER[e.source] ?? e.source,
+    publishedAt: e.publishedAt ?? '',
+    url: e.url,
+    // 실시간 설명의 근거는 역할 · 중요도가 없다. 순서대로 첫 근거를 원인 근거로, 나머지를 뒷받침으로 둔다.
+    role: ROLES.includes(e.role as SourceRole) ? (e.role as SourceRole) : i === 0 ? 'primary' : 'supporting',
+    importance: typeof e.importance === 'number' ? e.importance : Math.max(0, 1 - i * 0.1),
+    ...(e.reason ? { reason: e.reason } : {}),
+  }))
+  // 근거를 확인하지 못한 설명(UNCONFIRMED)은 원인 유형이 있어도 '원인 미확인'으로 보여 준다.
+  const causeType = m.causeStatus === 'UNCONFIRMED' ? 'unknown' : CAUSE[m.causeType] ?? 'unknown'
+  return {
+    id: m.moveId, code: m.code, name: m.name, reelId: '', changePct: m.changePct, close: m.price ?? 0,
+    scope: scope === 'market' || scope === 'theme' || scope === 'stock' ? (scope as MoveScope) : null,
+    causeType, summary: m.causeSummary || null, details: m.causeDetails ?? [], sources, relatedCodes: [],
+    asOfLabel: `${m.tradingDate} 기준`, weight, related: [], vote: null,
+    provenance: 'live', explanationRunId: m.explanationRunId, explainVersion: m.explainVersion, generator: m.generator || null,
+  }
+}

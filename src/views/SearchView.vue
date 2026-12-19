@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { discoverFeed, getFeedCatalog } from '@/api/feed'
+import { discoverFeedWithContext, getFeedContext, recordRecommendation } from '@/api/feed'
+import type { RankingContext } from '@/feed/session'
+import { feedAccountEpoch } from '@/api/feed-events'
 import BrewMark from '@/components/BrewMark.vue'
 import BrewStatus from '@/components/BrewStatus.vue'
 import Icon from '@/components/Icon.vue'
 import FeedThumbnail from '@/components/FeedThumbnail.vue'
 import { selectPreview } from '@/feed/preview'
-import type { FeedVideo } from '@/feed/types'
+import type { FeedAction, FeedVideo, RankedVideo } from '@/feed/types'
 
-interface ExploreItem { key: string; name: string; video: FeedVideo; to: string; search: string }
+interface ExploreItem { key: string; name: string; video: FeedVideo; row: RankedVideo; to: string; search: string }
 const PAGE_SIZE = 12
 const query = ref(''), ready = ref(false), failed = ref(false), count = ref(PAGE_SIZE)
 const all = shallowRef<ExploreItem[]>([])
@@ -17,6 +19,13 @@ let observer: IntersectionObserver | undefined
 let generation = 0
 let frame = 0
 let motion: MediaQueryList | undefined
+let recorder: Awaited<ReturnType<typeof getFeedContext>>['history'] | undefined
+const impressions = new Set<string>()
+const slates = new Map<string, RankedVideo>()
+let gridContext: Awaited<ReturnType<typeof getFeedContext>> | undefined
+// 처음 순위를 계산할 때 쓴 입력. 이후 노출 기록이 이력 캐시를 바꿔도 모든 페이지 실행에 이 값을 기록한다.
+let gridRanking: RankingContext | undefined
+let observationGeneration = 0
 const previewId = ref<string | null>(null)
 const normalized = (text: string) => text.normalize('NFKC').toLowerCase().replace(/\s/g, '')
 const matches = computed(() => all.value.filter((item) => item.search.includes(normalized(query.value))))
@@ -28,7 +37,16 @@ const sheets = computed(() => {
   }))
 })
 
-function observe() {
+async function observe() {
+  const epoch = ++observationGeneration
+  const context = gridContext, ranking = gridRanking
+  if (!context || !ranking) return
+  const missing = sheets.value.flatMap(sheet => sheet.items).filter(item => !slates.has(item.key))
+  for (let index=0;index<missing.length;index+=PAGE_SIZE) {
+    const batch = await recordRecommendation(context,missing.slice(index,index+PAGE_SIZE).map(item=>item.row),'grid',query.value ? 'search' : slates.size ? 'append' : 'initial',query.value || undefined,ranking)
+    if (epoch !== observationGeneration || context !== gridContext) return
+    batch.forEach(row => slates.set(row.video.id,row))
+  }
   schedulePreview()
   observer?.disconnect()
   if (!sentinel.value || !scroller.value || count.value >= matches.value.length) return
@@ -47,18 +65,28 @@ function schedulePreview() {
 
 function updatePreview() {
   const root = scroller.value
-  if (!root || document.hidden || motion?.matches) { previewId.value = null; return }
+  if (!root || document.hidden) { previewId.value = null; return }
   const bounds = root.getBoundingClientRect()
   const header = root.querySelector('.bar')?.getBoundingClientRect()
   const tabs = root.closest('.shell')?.querySelector('.tabs')?.getBoundingClientRect()
   const viewport = { left: bounds.left, right: bounds.right, top: Math.max(bounds.top, header?.bottom ?? bounds.top), bottom: Math.min(bounds.bottom, tabs?.top ?? bounds.bottom) }
   const tiles = [...root.querySelectorAll<HTMLElement>('[data-preview-id]')].map((element) => ({ id: element.dataset.previewId!, ...rect(element) }))
-  previewId.value = selectPreview(tiles, viewport)
+  for (const tile of tiles) {
+    const visible = Math.max(0,Math.min(tile.bottom,viewport.bottom)-Math.max(tile.top,viewport.top)) * Math.max(0,Math.min(tile.right,viewport.right)-Math.max(tile.left,viewport.left))
+    if (visible / Math.max(1,(tile.bottom-tile.top)*(tile.right-tile.left)) < 0.6 || impressions.has(tile.id)) continue
+    const item = all.value.find(item => item.key === tile.id)
+    if (item && recorder && slates.has(tile.id)) { impressions.add(tile.id); recordGrid(item.video,{type:'impression'}) }
+  }
+  previewId.value = motion?.matches ? null : selectPreview(tiles, viewport)
 }
 
 function rect(element: HTMLElement) {
   const { top, bottom, left, right } = element.getBoundingClientRect()
   return { top, bottom, left, right }
+}
+
+function recordGrid(video: FeedVideo, action: FeedAction) {
+  recorder?.record(video,action,'grid',slates.get(video.id))
 }
 
 function visibility() {
@@ -68,13 +96,18 @@ function visibility() {
 
 async function load() {
   const current = ++generation
+  recorder = undefined; gridContext = undefined; gridRanking = undefined; previewId.value = null; observationGeneration++
   ready.value = false; failed.value = false
   try {
-    const [ranked, catalog] = await Promise.all([discoverFeed(), getFeedCatalog()])
+    const context = await getFeedContext()
+    const { rows: ranked, ranking } = await discoverFeedWithContext('',context)
     if (current !== generation) return
-    all.value = ranked.map(({ video }) => {
+    const catalog = context.catalog
+    recorder = context.history; gridContext = context; gridRanking = ranking; impressions.clear(); slates.clear()
+    all.value = ranked.map((row) => {
+      const {video} = row
       const companies = catalog.stocks.filter((stock) => video.stockCodes.includes(stock.code))
-      return { key: video.id, name: video.title, video,
+      return { key: video.id, name: video.title, video, row,
         to: '/reels/' + video.id,
         search: normalized([video.title, video.summary, ...video.newsTags.map((tag) => tag.label),
           ...video.stockTags.map((tag) => tag.label), ...companies.flatMap((stock) => [stock.code, stock.name, ...stock.aliases])].join(' ')),
@@ -84,7 +117,8 @@ async function load() {
   finally { if (current === generation) { ready.value = true; await nextTick(); observe() } }
 }
 
-watch(query, async () => { previewId.value = null; count.value = PAGE_SIZE; await nextTick(); scroller.value?.scrollTo({ top: 0 }); observe() })
+watch(query, async () => { previewId.value = null; count.value = PAGE_SIZE; slates.clear(); impressions.clear(); observationGeneration++; await nextTick(); scroller.value?.scrollTo({ top: 0 }); void observe() })
+watch(feedAccountEpoch, () => { void load() })
 onMounted(() => {
   motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   motion.addEventListener('change', schedulePreview)
@@ -93,7 +127,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange', visibility)
 })
 onBeforeUnmount(() => {
-  generation++; observer?.disconnect(); cancelAnimationFrame(frame)
+  generation++; observationGeneration++; observer?.disconnect(); cancelAnimationFrame(frame)
   motion?.removeEventListener('change', schedulePreview)
   window.removeEventListener('resize', schedulePreview)
   document.removeEventListener('visibilitychange', visibility)
@@ -133,6 +167,7 @@ onBeforeUnmount(() => {
             :data-preview-id="item.key"
             :to="item.to"
             :aria-label="`${item.name}, 영상 보기`"
+            @click="recordGrid(item.video, { type: 'click' })"
           >
             <FeedThumbnail :video="item.video" :active="previewId === item.key" />
             <Icon class="mark" name="reels" />

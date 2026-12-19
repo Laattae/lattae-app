@@ -31,7 +31,8 @@ export interface Reaction {
   liked: boolean
   saved: boolean
   updatedAt: number
+  clocks?: Partial<Record<'impression' | 'click' | 'view' | 'like' | 'save', { occurredAt: number; sequence: number; eventId: string }>>
 }
 export type FeedHistory = Record<string, Reaction>
-export type FeedAction = { type: 'view'; watchedSeconds: number } | { type: 'like' | 'save'; on: boolean }
-export interface RankedVideo { video: FeedVideo; score: number; reasons: string[]; exploration: boolean }
+export type FeedAction = { type: 'view'; watchedSeconds: number; playbackId?: string } | { type: 'like' | 'save'; on: boolean } | { type: 'impression' | 'click' }
+export interface RankedVideo { video: FeedVideo; score: number; reasons: string[]; exploration: boolean; recommendationId?: string; position?: number }

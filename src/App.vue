@@ -2,7 +2,15 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TabBar from './components/TabBar.vue'
+import { feedSyncNotice } from './api/feed-events'
+import { recommendationSyncNotice } from './api/recommendation-events'
+import { explanationSyncNotice } from './api/explanation-events'
 
+// 활동 기록 · 추천 기록 전송 상태 중 하나만 보인다(저장 실패 경고가 보관 중 안내보다 먼저).
+const syncNotice = computed(() => {
+  const notices = [feedSyncNotice.value, recommendationSyncNotice.value, explanationSyncNotice.value]
+  return notices.find((text) => text.includes('저장하지 못했')) || notices.find(Boolean) || ''
+})
 const route = useRoute()
 const router = useRouter()
 const framed = computed(() => route.meta.frame === true)
@@ -44,6 +52,7 @@ router.beforeEach((to, from) => {
 <template>
   <div class="shell" :class="{ framed }">
     <a class="skip" href="#main">본문으로 건너뛰기</a>
+    <p v-if="syncNotice" class="feed-sync-notice" role="status">{{ syncNotice }}</p>
     <div id="main" class="stage">
       <RouterView v-slot="{ Component, route: viewRoute }">
         <Transition :name="motion">
@@ -56,3 +65,7 @@ router.beforeEach((to, from) => {
     </Transition>
   </div>
 </template>
+
+<style scoped>
+.feed-sync-notice { position: absolute; z-index: 20; top: 8px; left: 12px; right: 12px; margin: 0; padding: 8px 12px; border-radius: 8px; background: #382c25; color: #f7ebda; font-size: 12px; }
+</style>

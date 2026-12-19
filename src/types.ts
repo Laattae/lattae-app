@@ -5,6 +5,7 @@ export type CauseType =
   | 'policy'
   | 'theme'
   | 'market'
+  | 'stock'
   | 'unknown'
 
 export type MoveScope = 'market' | 'theme' | 'stock'
@@ -85,6 +86,12 @@ export interface MoveView extends Move {
   weight: number | null
   related: { code: string; name: string; changePct: number; moveId: string | null }[]
   vote: 'up' | 'down' | null
+  /** live: lattae-alert의 실제 설명, mock: 앱 예시 데이터(없으면 mock). 평가 데이터에서 둘을 나눈다. */
+  provenance?: 'live' | 'mock'
+  /** 지금 보이는 설명의 실행 기록 id(lattae-alert ExplanationRun). live만 있다. */
+  explanationRunId?: string | null
+  explainVersion?: number
+  generator?: string | null
 }
 
 export interface Tile {
