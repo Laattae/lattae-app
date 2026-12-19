@@ -1,6 +1,6 @@
 /**
  * 종목 마스터(lattae-api /api/stocks, 원천은 StocksTag · ADR 0028). 공개 API라 로그인 토큰이 필요 없다.
- * API 주소(VITE_API_BASE_URL)가 없으면 stocksEnabled = false이고, 화면은 목 종목을 쓴다.
+ * API 주소(VITE_API_BASE_URL)가 없으면 enabled = false이고, 검색 결과는 비어 있다.
  */
 import type { Stock } from '@/types'
 
@@ -34,13 +34,13 @@ export function createStockClient(baseUrl: string | undefined, fetcher: Fetch) {
     /** 이름 · 종목코드 · 별칭 검색. 빈 검색어는 요청하지 않는다. */
     async search(query: string, limit = 20): Promise<Stock[]> {
       const q = query.trim()
-      if (!q) return []
+      if (!base || !q) return []
       return (await get(`?q=${encodeURIComponent(q)}&limit=${limit}`)).map(toStock)
     },
     /** 코드로 여러 종목(포트폴리오 표시). 마스터에 없는 코드는 빠진다. */
     async byCodes(codes: string[]): Promise<Stock[]> {
       const wanted = [...new Set(codes)].filter(Boolean)
-      if (!wanted.length) return []
+      if (!base || !wanted.length) return []
       return (await get(`?codes=${wanted.map(encodeURIComponent).join(',')}`)).map(toStock)
     },
   }

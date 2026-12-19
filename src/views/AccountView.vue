@@ -16,9 +16,7 @@ const notificationsEnabled = ref(false)
 const note = ref('')
 
 const providerLabel: Record<AuthProvider, string> = {
-  kakao: '카카오',
   google: '구글',
-  apple: '애플',
 }
 
 const loginLabel = computed(() =>

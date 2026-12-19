@@ -1,10 +1,13 @@
 /**
  * lattae-alert GET /v1/moves/{id}(실제 급변 · 원인 설명) → 앱 화면 모델.
- * 예시(목) 데이터와 섞이지 않게 provenance='live'와 설명 실행 기록 id(explanationRunId)를 함께 둔다.
+ * provenance='live'와 설명 실행 기록 id(explanationRunId)를 함께 둔다.
  */
 import type { CauseType, MoveScope, MoveView, Source, SourceRole } from '../types.ts'
 
 export interface AlertMove {
+  source?: string
+  provenance?: string
+  simulated?: boolean
   moveId: string
   code: string
   name: string
@@ -46,7 +49,7 @@ export function toMoveView(m: AlertMove, weight: number | null): MoveView {
   // 근거를 확인하지 못한 설명(UNCONFIRMED)은 원인 유형이 있어도 '원인 미확인'으로 보여 준다.
   const causeType = m.causeStatus === 'UNCONFIRMED' ? 'unknown' : CAUSE[m.causeType] ?? 'unknown'
   return {
-    id: m.moveId, code: m.code, name: m.name, reelId: '', changePct: m.changePct, close: m.price ?? 0,
+    id: m.moveId, code: m.code, name: m.name, reelId: '', changePct: m.changePct, close: m.price,
     scope: scope === 'market' || scope === 'theme' || scope === 'stock' ? (scope as MoveScope) : null,
     causeType, summary: m.causeSummary || null, details: m.causeDetails ?? [], sources, relatedCodes: [],
     asOfLabel: `${m.tradingDate} 기준`, weight, related: [], vote: null,

@@ -1,10 +1,20 @@
 # lattae-app
 
+## Production data
+
+The app uses Firebase Google sign-in, the configured stock master API, server portfolio
+storage, and the actual video catalog. Unsupported login providers and example
+portfolios are removed. User-entered local portfolio drafts remain account scoped.
+Home alerts, stock quotes and legacy text-card reels stay empty until their real
+list APIs exist. Missing move details show no record; network/server failures show
+errors. Explicitly simulated move records are excluded. No sample market records
+are bundled into the application.
+
 ## Local news video feed
 
 The search screen and `/reels` use the real video catalog served at
-`/feed-media/catalog.json`. Existing mock move-detail links continue to open their
-original card/reel view. Each real article appears once per feed session. The player
+`/feed-media/catalog.json`. Move-detail links open actual server records; missing
+records show an empty state and service failures show an error. Each real article appears once per feed session. The player
 loads only the active video and its immediate neighbors; the next batch is ranked
 using the most recent reactions, without moving already rendered results.
 
@@ -67,11 +77,11 @@ Every fifth result reserves an exploration slot. These are configurable-in-code
 heuristics, not measured optimal weights or validated recommendation quality.
 
 Local history stores the latest reversible like/save state and bounded watch ratio
-per article, scoped by Firebase UID when available, otherwise the existing mock login
-provider. Seeking, hidden tabs and buffering do not count as watched content. Only
+per article, scoped by Firebase UID when available, otherwise a local guest scope.
+Seeking, hidden tabs and buffering do not count as watched content. Only
 successfully played videos can create watch/skip signals. Full or blocked storage
-falls back to session memory. There is no cross-device history or aggregate popularity
-until a backend stores those events.
+falls back to session memory with a storage notice. When configured, the authenticated
+API stores the queued actions and restores recommendation history across devices.
 
 ### Connecting storage later
 

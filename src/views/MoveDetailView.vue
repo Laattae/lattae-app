@@ -31,7 +31,7 @@ async function load() {
   try {
     move.value = await getMoveDetail(moveId.value)
     vote.value = null
-    // 평가 데이터: 이 화면에서 설명을 실제로 본 것(노출). live/mock을 나눠 기록한다.
+    // 실제 설명의 화면 노출을 기록한다.
     if (move.value) recordExplanation(move.value, 'impression')
   } catch {
     failed.value = true
@@ -76,13 +76,13 @@ watch(moveId, load, { immediate: true })
         <CauseBadge :cause="move.causeType" :scope="move.scope" />
       </div>
       <ChangePct :value="move.changePct" size="lg" />
-      <p class="price num">{{ formatPrice(move.close) }}</p>
+      <p v-if="move.close !== null" class="price num">{{ formatPrice(move.close) }}</p>
+      <p v-else class="note">가격 정보가 없습니다.</p>
       <p class="note">{{ move.asOfLabel }}입니다. 실시간 시세가 아닙니다.</p>
       <p v-if="move.weight !== null" class="note">비중 {{ move.weight }}%</p>
 
       <section>
         <h3>원인</h3>
-        <p v-if="move.provenance !== 'live'" class="note sample">예시 데이터입니다. 실제 분석 결과가 아닙니다.</p>
         <p class="lead">{{ move.summary ?? UNKNOWN_LINE }}</p>
         <ul v-if="move.details.length" class="details">
           <li v-for="(line, i) in move.details" :key="i">{{ line }}</li>

@@ -2,14 +2,14 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { getLastProvider, getPortfolio, signIn, type AuthProvider } from '@/api/lattae'
-import { SignInCancelled } from '@/lib/auth'
-import { visibleLoginProviders } from '@/lib/login-providers'
+import { SignInCancelled, googleAuthEnabled } from '@/lib/auth'
 
 const router = useRouter()
 const recent = ref<AuthProvider | null>(null)
 
-// 카카오·애플은 숨김 상태다. 다시 켜는 방법은 src/lib/login-providers.ts 참고.
-const providers = visibleLoginProviders()
+const providers = [
+  { id: 'google', label: '구글로 로그인' },
+] as const
 
 onMounted(async () => {
   recent.value = await getLastProvider()
@@ -24,6 +24,8 @@ async function enter(provider: AuthProvider) {
   error.value = ''
   try {
     await signIn(provider)
+    const portfolio = await getPortfolio()
+    await router.replace(portfolio ? '/home' : '/onboarding')
   } catch (e) {
     if (!(e instanceof SignInCancelled)) {
       console.error(e)
@@ -33,8 +35,6 @@ async function enter(provider: AuthProvider) {
   } finally {
     busy.value = false
   }
-  const portfolio = await getPortfolio()
-  await router.replace(portfolio ? '/home' : '/onboarding')
 }
 </script>
 
@@ -51,27 +51,16 @@ async function enter(provider: AuthProvider) {
           <button
             type="button"
             :class="provider.id"
-            :disabled="busy"
+            :disabled="busy || !googleAuthEnabled"
             :aria-label="recent === provider.id ? `${provider.label}, 최근 로그인` : provider.label"
             @click="enter(provider.id)"
           >
-          <svg v-if="provider.id === 'kakao'" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M12 4.2c-4.6 0-8.3 2.9-8.3 6.5 0 2.3 1.5 4.4 3.8 5.6l-.7 2.9c-.1.4.3.7.6.4l3.3-2.1c.4.1.9.1 1.3.1 4.6 0 8.3-2.9 8.3-6.5S16.6 4.2 12 4.2z"
-            />
-          </svg>
-          <span v-else-if="provider.id === 'google'" aria-hidden="true">G</span>
-          <svg v-else viewBox="0 0 17 20" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M13.6 10.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.8-3.5.8s-1.8-.8-3-.8c-1.5.1-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.7 1.1 1.6 2.3 2.8 2.3 1.1 0 1.5-.7 2.9-.7s1.7.7 2.9.7 1.9-1.1 2.7-2.2c.8-1.2 1.2-2.4 1.2-2.5-.1-.1-2.3-.9-2.3-3.6zM11.4 4.2c.6-.7 1-1.8.9-2.8-1 .1-2.1.6-2.8 1.4-.6.7-1.1 1.8-.9 2.8 1.1.1 2.1-.5 2.8-1.4z"
-            />
-          </svg>
+          <span aria-hidden="true">G</span>
           </button>
         </div>
       </div>
       <p v-if="error" class="error" role="alert">{{ error }}</p>
+      <p v-if="!googleAuthEnabled" class="error" role="status">로그인 서비스를 준비 중입니다.</p>
     </div>
   </div>
 </template>

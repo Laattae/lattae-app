@@ -36,7 +36,9 @@ router.beforeEach(async (to) => {
     if (to.name === 'login') return true
     return { name: 'login' }
   }
-  const portfolio = await getPortfolio()
+  let portfolio
+  try { portfolio = await getPortfolio() }
+  catch { return true } // Let the authenticated destination show its fetch error and retry control.
   if (to.name === 'login') return { name: portfolio ? 'home' : 'onboarding' }
   if (to.name === 'onboarding') return true
   if (!portfolio) return { name: 'onboarding' }

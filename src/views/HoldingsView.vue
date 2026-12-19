@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getAlertTargets, getPortfolio, getStocks, savePortfolio, searchCatalog, searchStocks } from '@/api/lattae'
+import { getAlertTargets, getPortfolio, getStocks, savePortfolio, searchStocks } from '@/api/lattae'
 import { resumePush } from '@/lib/push'
 import BrewStatus from '@/components/BrewStatus.vue'
-import ChangePct from '@/components/ChangePct.vue'
 import ConnectionMap from '@/components/ConnectionMap.vue'
 import Icon from '@/components/Icon.vue'
-import { DEFAULT_ALERT_PCT, type CatalogHit, type Stock } from '@/types'
+import { DEFAULT_ALERT_PCT, type Stock } from '@/types'
 
 interface DraftHolding {
   code: string
@@ -20,12 +19,12 @@ const router = useRouter()
 const query = ref('')
 const results = ref<Stock[]>([])
 const holdings = ref<DraftHolding[]>([])
-const catalog = ref<CatalogHit[]>([])
 const keywords = ref<string[]>([])
 const notificationsEnabled = ref(false)
 const ready = ref(false)
 const failed = ref(false)
 const error = ref('')
+const searchError = ref('')
 const saved = ref(false)
 
 const total = computed(() =>
@@ -34,10 +33,6 @@ const total = computed(() =>
 
 function validAlertPct(value: number) {
   return value >= 1 && value <= 30 && Math.round(value * 2) === value * 2
-}
-
-function changeOf(code: string) {
-  return catalog.value.find((item) => item.code === code)?.changePct ?? 0
 }
 
 function connected(code: string) {
@@ -51,13 +46,8 @@ async function load() {
     if (!portfolio) return
     notificationsEnabled.value = portfolio.notificationsEnabled
     keywords.value = [...portfolio.keywords]
-    // 등락률은 아직 목 시세다. 이름은 종목 마스터에서 찾는다(시세가 없는 종목도 빠뜨리지 않는다).
-    catalog.value = await searchCatalog('')
     const names = new Map((await getStocks(portfolio.holdings.map((holding) => holding.code))).map((stock) => [stock.code, stock.name]))
-    holdings.value = portfolio.holdings.flatMap((holding) => {
-      const name = names.get(holding.code)
-      return name ? [{ code: holding.code, name, weight: holding.weight, alertPct: holding.alertPct }] : []
-    })
+    holdings.value = portfolio.holdings.map(holding => ({ ...holding, name: names.get(holding.code) ?? holding.code }))
   } catch {
     failed.value = true
   } finally {
@@ -65,9 +55,13 @@ async function load() {
   }
 }
 
+let searchRequest = 0
 async function search() {
   saved.value = false
-  results.value = await searchStocks(query.value)
+  const request = ++searchRequest
+  searchError.value = ''
+  try { const found = await searchStocks(query.value); if (request === searchRequest) results.value = found }
+  catch { if (request === searchRequest) { results.value = []; searchError.value = '종목을 불러오지 못했습니다. 다시 검색해 주세요.' } }
 }
 
 function connect(stock: Stock) {
@@ -109,7 +103,8 @@ async function save() {
     keywords: keywords.value,
     notificationsEnabled: notificationsEnabled.value,
   }
-  await savePortfolio(portfolio)
+  try { await savePortfolio(portfolio) }
+  catch { error.value = '포트폴리오를 저장하지 못했습니다. 다시 시도해 주세요.'; return }
   saved.value = true
   // 알림 종목 구독을 새 포트폴리오에 맞춘다. 실패해도 저장은 끝난 상태다.
   if (portfolio.notificationsEnabled) void resumePush(await getAlertTargets(portfolio))
@@ -156,7 +151,8 @@ onMounted(load)
             </button>
           </li>
         </ul>
-        <p v-else-if="query.trim()" class="note" role="status">해당하는 종목이 없습니다.</p>
+        <p v-if="searchError" class="error" role="alert">{{ searchError }}</p>
+        <p v-else-if="query.trim() && !results.length" class="note" role="status">해당하는 종목이 없습니다.</p>
       </section>
 
       <ConnectionMap
@@ -176,7 +172,6 @@ onMounted(load)
               <strong>{{ holding.name }}</strong>
               <small>{{ holding.code }}</small>
             </div>
-            <ChangePct :value="changeOf(holding.code)" />
             <label>
               <span class="sr-only">{{ holding.name }} 비중</span>
               <input v-model.number="holding.weight" class="num" type="number" min="1" max="100" inputmode="numeric" @input="saved = false" />

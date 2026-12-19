@@ -11,9 +11,7 @@ const holdingCount = ref(0)
 const keywordCount = ref(0)
 
 const providerLabel: Record<AuthProvider, string> = {
-  kakao: '카카오',
   google: '구글',
-  apple: '애플',
 }
 
 const accountName = computed(() =>
@@ -57,19 +55,7 @@ onMounted(load)
     <div v-else class="board">
       <section class="card who" aria-label="계정">
         <span class="badge" :data-provider="provider ?? 'none'" aria-hidden="true">
-          <svg v-if="provider === 'kakao' || !provider" viewBox="0 0 24 24">
-            <path
-              fill="currentColor"
-              d="M12 4.2c-4.6 0-8.3 2.9-8.3 6.5 0 2.3 1.5 4.4 3.8 5.6l-.7 2.9c-.1.4.3.7.6.4l3.3-2.1c.4.1.9.1 1.3.1 4.6 0 8.3-2.9 8.3-6.5S16.6 4.2 12 4.2z"
-            />
-          </svg>
-          <span v-else-if="provider === 'google'">G</span>
-          <svg v-else viewBox="0 0 17 20">
-            <path
-              fill="currentColor"
-              d="M13.6 10.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.2-2.8.8-3.5.8s-1.8-.8-3-.8c-1.5.1-3 .9-3.8 2.3-1.6 2.8-.4 7 1.2 9.3.7 1.1 1.6 2.3 2.8 2.3 1.1 0 1.5-.7 2.9-.7s1.7.7 2.9.7 1.9-1.1 2.7-2.2c.8-1.2 1.2-2.4 1.2-2.5-.1-.1-2.3-.9-2.3-3.6zM11.4 4.2c.6-.7 1-1.8.9-2.8-1 .1-2.1.6-2.8 1.4-.6.7-1.1 1.8-.9 2.8 1.1.1 2.1-.5 2.8-1.4z"
-            />
-          </svg>
+          <span>{{ provider === 'google' ? 'G' : '?' }}</span>
         </span>
         <div>
           <h2>{{ accountName }}</h2>

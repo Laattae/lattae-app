@@ -1,54 +1,31 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import {
-  demoPortfolio,
-  getPortfolio,
-  listKeywords,
-  savePortfolio,
-  getStocks,
-  searchStocks,
-} from '@/api/lattae'
+import { getPortfolio, listKeywords, savePortfolio, getStocks, searchStocks } from '@/api/lattae'
 import BrewMark from '@/components/BrewMark.vue'
 import Disclaimer from '@/components/Disclaimer.vue'
 import { DEFAULT_ALERT_PCT, type Portfolio, type Stock } from '@/types'
 
-interface DraftHolding {
-  code: string
-  name: string
-  weight: number
-  alertPct: number
-}
-
+interface DraftHolding { code: string; name: string; weight: number; alertPct: number }
 const router = useRouter()
-const query = ref('')
-const results = ref<Stock[]>([])
-const holdings = ref<DraftHolding[]>([])
-const keywords = ref<string[]>([])
+const query = ref(''), error = ref(''), searchError = ref(''), pushNote = ref('')
+const results = ref<Stock[]>([]), holdings = ref<DraftHolding[]>([]), keywords = ref<string[]>([])
+const notificationsEnabled = ref(false), editing = ref(false)
 const options = listKeywords()
-const notificationsEnabled = ref(false)
-const pushNote = ref('')
-const error = ref('')
-const editing = ref(false)
-
-const total = computed(() =>
-  holdings.value.reduce((sum, item) => sum + (Number(item.weight) || 0), 0),
-)
-
+const total = computed(() => holdings.value.reduce((sum, item) => sum + (Number(item.weight) || 0), 0))
+let searchRequest = 0
 async function search() {
-  results.value = await searchStocks(query.value)
+  const request = ++searchRequest
+  searchError.value = ''
+  try { const found = await searchStocks(query.value); if (request === searchRequest) results.value = found }
+  catch { if (request === searchRequest) { results.value = []; searchError.value = '종목을 불러오지 못했습니다. 다시 검색해 주세요.' } }
 }
-
 function add(stock: Stock) {
-  if (holdings.value.some((item) => item.code === stock.code)) return
+  if (holdings.value.some(item => item.code === stock.code)) return
   holdings.value.push({ code: stock.code, name: stock.name, weight: 10, alertPct: DEFAULT_ALERT_PCT })
-  query.value = ''
-  results.value = []
+  query.value = ''; results.value = []
 }
-
-function remove(code: string) {
-  holdings.value = holdings.value.filter((item) => item.code !== code)
-}
+function remove(code: string) { holdings.value = holdings.value.filter(item => item.code !== code) }
 
 function toggleKeyword(keyword: string) {
   keywords.value = keywords.value.includes(keyword)
@@ -71,8 +48,8 @@ async function askPush() {
 }
 
 async function persist(portfolio: Portfolio) {
-  await savePortfolio(portfolio)
-  await router.push('/home')
+  try { await savePortfolio(portfolio); await router.push('/home') }
+  catch { error.value = '포트폴리오를 저장하지 못했습니다. 다시 시도해 주세요.' }
 }
 
 async function save() {
@@ -96,21 +73,16 @@ async function save() {
   })
 }
 
-async function useDemo() {
-  await persist(demoPortfolio)
-}
-
 onMounted(async () => {
+  try {
   const existing = await getPortfolio()
   if (!existing) return
   editing.value = true
   keywords.value = [...existing.keywords]
   notificationsEnabled.value = existing.notificationsEnabled
   const names = new Map((await getStocks(existing.holdings.map((holding) => holding.code))).map((stock) => [stock.code, stock.name]))
-  holdings.value = existing.holdings.flatMap((holding) => {
-    const name = names.get(holding.code)
-    return name ? [{ code: holding.code, name, weight: holding.weight, alertPct: holding.alertPct }] : []
-  })
+  holdings.value = existing.holdings.map(holding => ({ ...holding, name: names.get(holding.code) ?? holding.code }))
+  } catch { error.value = '포트폴리오를 불러오지 못했습니다. 다시 시도해 주세요.' }
 })
 </script>
 
@@ -150,7 +122,8 @@ onMounted(async () => {
           </button>
         </li>
       </ul>
-      <p v-else-if="query.trim()" class="note" role="status">해당하는 종목이 없습니다.</p>
+      <p v-if="searchError" class="error" role="alert">{{ searchError }}</p>
+      <p v-else-if="query.trim() && !results.length" class="note" role="status">해당하는 종목이 없습니다.</p>
 
       <TransitionGroup name="list" tag="ul" class="holdings">
         <li v-for="holding in holdings" :key="holding.code">
@@ -195,7 +168,6 @@ onMounted(async () => {
 
       <p v-if="error" class="error" role="alert">{{ error }}</p>
       <button type="submit" class="primary">저장하고 홈으로</button>
-      <button type="button" class="ghost" @click="useDemo">예시로 채워 보기</button>
     </form>
     <Disclaimer />
   </div>

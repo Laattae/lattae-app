@@ -16,7 +16,7 @@ export interface Stock {
   aliases: string[]
   keywords: string[]
   sector: string
-  /** 종목 마스터의 알림 감시 여부. false면 급변 알림을 받을 수 없다(목 종목은 값이 없다). */
+  /** 종목 마스터의 알림 감시 여부. false면 급변 알림을 받을 수 없다. */
   alertMonitored?: boolean
 }
 
@@ -70,7 +70,7 @@ export interface Move {
   code: string
   reelId: string
   changePct: number
-  close: number
+  close: number | null
   scope: MoveScope | null
   causeType: CauseType
   summary: string | null
@@ -86,7 +86,7 @@ export interface MoveView extends Move {
   weight: number | null
   related: { code: string; name: string; changePct: number; moveId: string | null }[]
   vote: 'up' | 'down' | null
-  /** live: lattae-alert의 실제 설명, mock: 앱 예시 데이터(없으면 mock). 평가 데이터에서 둘을 나눈다. */
+  /** 현재 화면은 실제 설명(live)만 사용한다. mock 값은 과거 평가 기록의 호환용이다. */
   provenance?: 'live' | 'mock'
   /** 지금 보이는 설명의 실행 기록 id(lattae-alert ExplanationRun). live만 있다. */
   explanationRunId?: string | null
