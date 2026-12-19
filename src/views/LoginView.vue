@@ -3,15 +3,13 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { getLastProvider, getPortfolio, signIn, type AuthProvider } from '@/api/lattae'
 import { SignInCancelled } from '@/lib/auth'
+import { visibleLoginProviders } from '@/lib/login-providers'
 
 const router = useRouter()
 const recent = ref<AuthProvider | null>(null)
 
-const providers = [
-  { id: 'kakao', label: '카카오로 로그인' },
-  { id: 'google', label: '구글로 로그인' },
-  { id: 'apple', label: '애플로 로그인' },
-] as const
+// 카카오·애플은 숨김 상태다. 다시 켜는 방법은 src/lib/login-providers.ts 참고.
+const providers = visibleLoginProviders()
 
 onMounted(async () => {
   recent.value = await getLastProvider()
