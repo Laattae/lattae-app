@@ -7,8 +7,13 @@ export interface FeedVideo {
   source: string
   sourceUrl: string | null
   publishedAt: string | null
-  mediaPath: string
+  provider?: 'lattae' | 'youtube'
+  mediaPath?: string
   posterPath?: string
+  youtubeVideoId?: string
+  youtubeChannelId?: string
+  thumbnailUrl?: string
+  contentKind?: 'news' | 'education' | 'analysis' | 'company'
   durationSeconds: number
   narrations: string[]
   newsTags: FeedTag[]
@@ -22,6 +27,7 @@ export interface FeedCatalog {
   stats: { videos: number; newsTagged: number; stockTagged: number }
   items: FeedVideo[]
   stocks: StockProfile[]
+  warnings?: string[]
 }
 export interface FeedPreferences { holdings: { code: string; weight: number }[]; keywords: string[] }
 export interface Reaction {
