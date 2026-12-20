@@ -2,25 +2,15 @@ import { getPortfolio, getSession } from '@/api/lattae'
 import { getFeedRecorder } from '@/api/feed-events'
 import { queueRecommendationRun } from '@/api/recommendation-events'
 import { createRecommendationRun } from '@/feed/evaluation'
-import { validateCatalog } from '@/feed/catalog'
 import { createServerRanker, deviceRanker, MAX_SERVER_LIMIT, type Ranker } from '@/feed/ranker'
 import { googleIdToken } from '@/lib/auth'
 import type { FeedCatalog, FeedVideo, RankedVideo } from '@/feed/types'
 import type { RankingContext } from '@/feed/session'
-import { fetchFeedVisibility } from '@/feed/visibility'
-import { loadMixedCatalog } from '@/feed/youtube-catalog'
-
-let pending: Promise<FeedCatalog> | undefined
-function getNativeCatalog(): Promise<FeedCatalog> {
-  pending ??= fetch(import.meta.env.VITE_FEED_CATALOG_URL || '/feed-media/catalog.json')
-    .then(async (response) => {
-      if (!response.ok) throw new Error('뉴스를 불러오지 못했습니다.')
-      return validateCatalog(await response.json())
-    }).catch((error: unknown) => { pending = undefined; throw error })
-  return pending
-}
+import { createFeedCatalogClient } from './catalog-client'
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+const catalogClient = createFeedCatalogClient({ catalogUrl: import.meta.env.VITE_FEED_CATALOG_URL || '/feed-media/catalog.json',
+  apiBaseUrl, fetcher: (url, init) => fetch(url, init) })
 
 /** 피드 순위는 lattae-recommend가 낸다(lattae-api 경유). API가 없거나 실패하면 같은 알고리즘을 기기에서 계산한다. */
 const feedRanker: Ranker = apiBaseUrl ? createServerRanker(async (body) => {
@@ -35,17 +25,11 @@ const feedRanker: Ranker = apiBaseUrl ? createServerRanker(async (body) => {
 }, (error) => console.warn('추천 서비스 대신 기기에서 순위를 계산합니다', error)) : deviceRanker
 
 export async function getFeedCatalog(): Promise<FeedCatalog> {
-  const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
-  return loadMixedCatalog(getNativeCatalog, async () => {
-    if (!base) return { items: [] }
-    const response = await fetch(`${base}/api/feed/youtube`, { signal: AbortSignal.timeout(10000) })
-    if (!response.ok) throw new Error(`YouTube catalog ${response.status}`)
-    return response.json()
-  })
+  return catalogClient.getCatalog()
 }
 
 export async function getFeedContext() {
-  const [original, portfolio, provider, hidden] = await Promise.all([getFeedCatalog(), getPortfolio().catch(() => null), getSession(),fetchFeedVisibility(import.meta.env.VITE_API_BASE_URL??'',url=>fetch(url))])
+  const [original, portfolio, provider, hidden] = await Promise.all([getFeedCatalog(), getPortfolio().catch(() => null), getSession(), catalogClient.getVisibility()])
   const catalog={...original,items:original.items.filter(video=>!hidden.has(video.id))}
   const history = await getFeedRecorder(catalog.items, provider)
   return { catalog, preferences: portfolio ?? { holdings: [], keywords: [] }, history, rank: feedRanker, hiddenFeedIds: [...hidden] }

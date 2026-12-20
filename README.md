@@ -116,6 +116,25 @@ Behavior checks use Node's built-in test runner with TypeScript stripping becaus
 the package registry is unavailable and the cached Vitest dependency set is incomplete.
 No new runtime dependencies are required.
 
+### Read caching and request counts
+
+The home screen shares one portfolio, one inbox and one detail read per distinct move.
+For ten moves the regression fixture performs 12 reads instead of the previous 33.
+`src/api/query-cache.ts` coalesces overlapping reads and keeps bounded, memory-only copies:
+
+| Data | Cache lifetime |
+| --- | --- |
+| Portfolio | 30 seconds |
+| Alert inbox and move details | 10 seconds |
+| Mixed feed catalog, including YouTube | 30 seconds |
+| Native catalog and stock master queries | 5 minutes |
+
+Authenticated reads are scoped to the current account. Login/logout, account changes and
+portfolio writes invalidate their cache; late responses cannot restore an invalidated entry.
+Errors remain errors and are retried on the next read. Feed visibility is checked afresh
+on each load; only simultaneous visibility requests are combined. Ranking requests and
+interaction/event uploads are not cached. There is no new polling or persistent API cache.
+
 This template should help get you started developing with Vue 3 in Vite.
 
 ## Recommended IDE Setup
