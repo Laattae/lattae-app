@@ -62,6 +62,8 @@ export async function createRecommendationRun(input: {
   recentFeedIds?: string[]
   rankingOffset?: number
   pinnedFeedId?: string
+  /** 순위를 낸 알고리즘(추천 서비스 응답 값 또는 기기 대체 값). 없으면 ALGORITHM_VERSION. */
+  algorithmVersion?: string
 }): Promise<RecommendationRun> {
   if (input.rows.length > 100) throw new Error('A recommendation run supports at most 100 items')
   if (input.rows.some(row => !Number.isFinite(row.score))) throw new Error('Recommendation score must be finite')
@@ -75,7 +77,7 @@ export async function createRecommendationRun(input: {
   const catalogVersion = [...new Uint8Array(bytes)].map(value => value.toString(16).padStart(2, '0')).join('')
   const tags = (values: FeedTag[]) => values.map(({ key, label, weight }) => ({ key, label, weight }))
   return {
-    eventId, sessionId: snapshot.sessionId, occurredAt, algorithmVersion: ALGORITHM_VERSION, catalogVersion,
+    eventId, sessionId: snapshot.sessionId, occurredAt, algorithmVersion: snapshot.algorithmVersion ?? ALGORITHM_VERSION, catalogVersion,
     source: snapshot.source, trigger: snapshot.trigger,
     ...(snapshot.query === undefined ? {} : { query: snapshot.query.slice(0, 200) }),
     candidateCount: snapshot.catalog.items.length, candidateIds: snapshot.catalog.items.map(video => video.id),

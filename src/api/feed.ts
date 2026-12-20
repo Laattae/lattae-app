@@ -3,7 +3,8 @@ import { getFeedRecorder } from '@/api/feed-events'
 import { queueRecommendationRun } from '@/api/recommendation-events'
 import { createRecommendationRun } from '@/feed/evaluation'
 import { validateCatalog } from '@/feed/catalog'
-import { recommend } from '@/feed/ranking'
+import { createServerRanker, deviceRanker, MAX_SERVER_LIMIT, type Ranker } from '@/feed/ranker'
+import { googleIdToken } from '@/lib/auth'
 import type { FeedCatalog, FeedVideo, RankedVideo } from '@/feed/types'
 import type { RankingContext } from '@/feed/session'
 import { fetchFeedVisibility } from '@/feed/visibility'
@@ -18,11 +19,25 @@ export function getFeedCatalog(): Promise<FeedCatalog> {
   return pending
 }
 
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+
+/** 피드 순위는 lattae-recommend가 낸다(lattae-api 경유). API가 없거나 실패하면 같은 알고리즘을 기기에서 계산한다. */
+const feedRanker: Ranker = apiBaseUrl ? createServerRanker(async (body) => {
+  const token = await googleIdToken()
+  if (!token) throw new Error('로그인이 필요합니다')
+  const response = await fetch(`${apiBaseUrl}/api/me/feed/ranking`, {
+    method: 'POST', signal: AbortSignal.timeout(5000),
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  })
+  if (!response.ok) throw new Error(`Feed ranking ${response.status}`)
+  return response.json()
+}, (error) => console.warn('추천 서비스 대신 기기에서 순위를 계산합니다', error)) : deviceRanker
+
 export async function getFeedContext() {
   const [original, portfolio, provider, hidden] = await Promise.all([getFeedCatalog(), getPortfolio().catch(() => null), getSession(),fetchFeedVisibility(import.meta.env.VITE_API_BASE_URL??'',url=>fetch(url))])
   const catalog={...original,items:original.items.filter(video=>!hidden.has(video.id))}
   const history = await getFeedRecorder(catalog.items, provider)
-  return { catalog, preferences: portfolio ?? { holdings: [], keywords: [] }, history }
+  return { catalog, preferences: portfolio ?? { holdings: [], keywords: [] }, history, rank: feedRanker, hiddenFeedIds: [...hidden] }
 }
 
 export function feedVideoUrl(video: FeedVideo): string {
@@ -53,9 +68,11 @@ export async function discoverFeedWithContext(query = '', existing?: Awaited<Ret
   // Use full history even when a search narrows the candidates; otherwise reactions
   // to a different article about the same theme would disappear from the profile.
   const history = structuredClone(context.history.read())
-  const ranked = recommend(context.catalog.items, context.catalog.stocks, context.preferences, history, { limit: context.catalog.items.length })
+  const { rows: ranked, algorithmVersion } = await context.rank({ items: context.catalog.items, stocks: context.catalog.stocks,
+    preferences: context.preferences, history, exclude: new Set(), limit: Math.min(context.catalog.items.length, MAX_SERVER_LIMIT),
+    offset: 0, recent: [], hiddenFeedIds: context.hiddenFeedIds })
   const matches = new Set(items.map((video) => video.id))
-  return { rows: ranked.filter((row) => matches.has(row.video.id)), ranking: { history, excludedArticleIds: [], recentFeedIds: [], rankingOffset: 0 } }
+  return { rows: ranked.filter((row) => matches.has(row.video.id)), ranking: { history, excludedArticleIds: [], recentFeedIds: [], rankingOffset: 0, algorithmVersion } }
 }
 
 /**
