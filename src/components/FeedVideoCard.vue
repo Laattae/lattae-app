@@ -70,7 +70,7 @@ onBeforeUnmount(() => { pause(); tracking.leave(); player.value?.pause(); docume
 <template>
   <div class="video-card" :class="{ open, youtube: isYoutube }">
     <YoutubeFeedPlayer v-if="isYoutube && video.youtubeVideoId" :video-id="video.youtubeVideoId" :title="video.title"
-      :active="active" :load-media="loadMedia" @action="emit('action', $event)"/>
+      :active="active" :load-media="loadMedia" :poster="feedPosterUrl(video)" @action="emit('action', $event)"/>
     <video
       v-else-if="loadMedia && !failed"
       :key="retry"

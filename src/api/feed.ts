@@ -7,6 +7,7 @@ import { googleIdToken } from '@/lib/auth'
 import type { FeedCatalog, FeedVideo, RankedVideo } from '@/feed/types'
 import type { RankingContext } from '@/feed/session'
 import { createFeedCatalogClient } from './catalog-client'
+import { youtubeThumbnailProxyUrl } from '@/feed/media'
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 const catalogClient = createFeedCatalogClient({ catalogUrl: import.meta.env.VITE_FEED_CATALOG_URL || '/feed-media/catalog.json',
@@ -42,7 +43,8 @@ export function feedVideoUrl(video: FeedVideo): string | undefined {
 }
 
 export function feedPosterUrl(video: FeedVideo): string | undefined {
-  if (video.provider === 'youtube') return video.thumbnailUrl
+  // API가 있으면 서버가 대신 전달하는 썸네일을 쓴다. 없으면 원본 주소(YouTube 연결 허용 뒤에만 표시)
+  if (video.provider === 'youtube') return youtubeThumbnailProxyUrl(apiBaseUrl, video.youtubeVideoId) ?? video.thumbnailUrl
   if (!video.posterPath) return undefined
   const base = (import.meta.env.VITE_FEED_POSTER_BASE_URL || '/feed-media').replace(/\/$/, '')
   return `${base}/${video.posterPath.split('/').map(encodeURIComponent).join('/')}`
