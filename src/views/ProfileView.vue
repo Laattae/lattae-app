@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { getAccount, getPortfolio, getSession, type AuthProvider } from '@/api/lattae'
 import BrewStatus from '@/components/BrewStatus.vue'
+import { applyUpdate, buildLabel, currentBuild, fetchLatestBuild, type AppBuild } from '@/lib/app-version'
 
 const ready = ref(false)
 const failed = ref(false)
@@ -39,7 +40,33 @@ async function load() {
   }
 }
 
-onMounted(load)
+// 앱 버전: 서버의 /version.json과 지금 실행 중인 번들을 비교한다
+const latest = ref<AppBuild | null>(null)
+const versionState = ref<'checking' | 'latest' | 'outdated' | 'unknown' | 'updating'>('checking')
+const versionText = computed(() => ({
+  checking: '확인 중',
+  latest: '최신 버전입니다',
+  outdated: latest.value ? `새 버전 ${buildLabel(latest.value)}` : '새 버전이 있습니다',
+  unknown: '확인하지 못했습니다',
+  updating: '업데이트하는 중',
+})[versionState.value])
+
+async function checkVersion() {
+  versionState.value = 'checking'
+  try {
+    latest.value = await fetchLatestBuild()
+    versionState.value = !latest.value ? 'unknown' : latest.value.id === currentBuild.id ? 'latest' : 'outdated'
+  } catch {
+    versionState.value = 'unknown'
+  }
+}
+
+async function update() {
+  versionState.value = 'updating'
+  await applyUpdate({ serviceWorker: navigator.serviceWorker, caches: globalThis.caches, reload: () => location.reload() })
+}
+
+onMounted(() => { void load(); void checkVersion() })
 </script>
 
 <template>
@@ -79,6 +106,20 @@ onMounted(load)
           <span class="aside">{{ provider ? providerLabel[provider] : '' }}</span>
           <span class="chevron" aria-hidden="true" />
         </RouterLink>
+      </section>
+
+      <section class="card" aria-labelledby="version-title">
+        <h2 id="version-title" class="label">앱 버전</h2>
+        <div class="row version">
+          <span>
+            <span class="version-now">{{ buildLabel(currentBuild) }}</span>
+            <span class="version-state" role="status">{{ versionText }}</span>
+          </span>
+          <button v-if="versionState === 'unknown'" type="button" class="update-btn" @click="checkVersion">다시 확인</button>
+          <button v-else type="button" class="update-btn" :disabled="versionState !== 'outdated'" @click="update">
+            {{ versionState === 'updating' ? '업데이트 중' : versionState === 'outdated' ? '업데이트' : '최신' }}
+          </button>
+        </div>
       </section>
 
       <section class="card" aria-labelledby="info-title">
@@ -188,6 +229,39 @@ onMounted(load)
   color: var(--muted);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
+}
+
+.version > span:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+}
+
+.version-now {
+  font-variant-numeric: tabular-nums;
+}
+
+.version-state {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.update-btn {
+  flex: none;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--text);
+  color: var(--bg-raised);
+  font-weight: 650;
+}
+
+.update-btn:disabled {
+  background: var(--line);
+  color: var(--muted);
 }
 
 .chevron {

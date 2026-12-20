@@ -5,6 +5,7 @@ import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import { VitePWA } from 'vite-plugin-pwa'
 import { localFeedMedia } from './scripts/local-feed-media.mjs'
+import { appVersion } from './scripts/app-version.mjs'
 
 const feedMediaProxy = { target: process.env.FEED_MEDIA_ORIGIN || 'https://www.lattae.store', changeOrigin: true }
 
@@ -12,6 +13,7 @@ const feedMediaProxy = { target: process.env.FEED_MEDIA_ORIGIN || 'https://www.l
 export default defineConfig({
   plugins: [
     localFeedMedia(),
+    appVersion(),
     vue(),
     vueDevTools(),
     VitePWA({
