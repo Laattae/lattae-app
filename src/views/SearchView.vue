@@ -13,6 +13,7 @@ import type { FeedAction, FeedVideo, RankedVideo } from '@/feed/types'
 interface ExploreItem { key: string; name: string; video: FeedVideo; row: RankedVideo; to: string; search: string }
 const PAGE_SIZE = 12
 const query = ref(''), ready = ref(false), failed = ref(false), count = ref(PAGE_SIZE)
+const warnings = ref<string[]>([])
 const all = shallowRef<ExploreItem[]>([])
 const scroller = ref<HTMLElement | null>(null), sentinel = ref<HTMLElement | null>(null)
 let observer: IntersectionObserver | undefined
@@ -98,11 +99,13 @@ async function load() {
   const current = ++generation
   recorder = undefined; gridContext = undefined; gridRanking = undefined; previewId.value = null; observationGeneration++
   ready.value = false; failed.value = false
+  warnings.value = []
   try {
     const context = await getFeedContext()
     const { rows: ranked, ranking } = await discoverFeedWithContext('',context)
     if (current !== generation) return
     const catalog = context.catalog
+    warnings.value = catalog.warnings ?? []
     recorder = context.history; gridContext = context; gridRanking = ranking; impressions.clear(); slates.clear()
     all.value = ranked.map((row) => {
       const {video} = row
@@ -143,6 +146,7 @@ onBeforeUnmount(() => {
         <input v-model="query" type="search" placeholder="뉴스, 종목, 관심 주제" autocomplete="off" />
       </label>
     </header>
+    <p v-for="warning in warnings" :key="warning" class="note" role="status">{{ warning }}</p>
     <BrewStatus v-if="!ready" kind="roast" />
     <div v-else-if="failed" class="empty" role="alert">
       <p class="note">뉴스를 불러오지 못했습니다.</p>

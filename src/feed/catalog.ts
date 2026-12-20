@@ -1,4 +1,5 @@
 import type { FeedCatalog, FeedTag, FeedVideo, StockProfile } from './types.ts'
+import { validVideoMedia } from './media.ts'
 
 export function validateCatalog(value: unknown): FeedCatalog {
   const invalid = () => { throw new Error('피드 목록 형식이 올바르지 않습니다.') }
@@ -9,10 +10,9 @@ export function validateCatalog(value: unknown): FeedCatalog {
   if (!object(value) || value.schemaVersion !== 1 || !Array.isArray(value.items) || !Array.isArray(value.stocks)) return invalid()
   const ids = new Set<string>(), articles = new Set<string>()
   for (const item of value.items) {
-    if (!object(item) || !['id', 'articleId', 'title', 'summary', 'source', 'mediaPath'].every((key) => typeof item[key] === 'string') ||
-      !/^feed-\d+-[a-z0-9]+\.mp4$/i.test(String(item.mediaPath)) ||
-      !(item.posterPath === undefined || (typeof item.posterPath === 'string' && /^thumbnails\/feed-\d+-[a-z0-9]+\.webp$/i.test(item.posterPath))) ||
-      typeof item.durationSeconds !== 'number' || !Number.isFinite(item.durationSeconds) || item.durationSeconds <= 0 ||
+    if (!object(item) || !['id', 'articleId', 'title', 'summary', 'source'].every((key) => typeof item[key] === 'string') ||
+      !validVideoMedia(item) ||
+      typeof item.durationSeconds !== 'number' || !Number.isFinite(item.durationSeconds) || item.durationSeconds <= 0 || item.durationSeconds > 86400 ||
       !(item.publishedAt === null || typeof item.publishedAt === 'string') ||
       !(item.sourceUrl === null || (typeof item.sourceUrl === 'string' && /^https?:\/\//.test(item.sourceUrl))) ||
       !strings(item.stockCodes) || !strings(item.narrations) || !tags(item.newsTags) || !tags(item.stockTags) ||

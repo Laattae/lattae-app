@@ -7,15 +7,26 @@ import { recommend } from '@/feed/ranking'
 import type { FeedCatalog, FeedVideo, RankedVideo } from '@/feed/types'
 import type { RankingContext } from '@/feed/session'
 import { fetchFeedVisibility } from '@/feed/visibility'
+import { loadMixedCatalog } from '@/feed/youtube-catalog'
 
 let pending: Promise<FeedCatalog> | undefined
-export function getFeedCatalog(): Promise<FeedCatalog> {
+function getNativeCatalog(): Promise<FeedCatalog> {
   pending ??= fetch(import.meta.env.VITE_FEED_CATALOG_URL || '/feed-media/catalog.json')
     .then(async (response) => {
       if (!response.ok) throw new Error('뉴스를 불러오지 못했습니다.')
       return validateCatalog(await response.json())
     }).catch((error: unknown) => { pending = undefined; throw error })
   return pending
+}
+
+export async function getFeedCatalog(): Promise<FeedCatalog> {
+  const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+  return loadMixedCatalog(getNativeCatalog, async () => {
+    if (!base) return { items: [] }
+    const response = await fetch(`${base}/api/feed/youtube`, { signal: AbortSignal.timeout(10000) })
+    if (!response.ok) throw new Error(`YouTube catalog ${response.status}`)
+    return response.json()
+  })
 }
 
 export async function getFeedContext() {
@@ -25,12 +36,14 @@ export async function getFeedContext() {
   return { catalog, preferences: portfolio ?? { holdings: [], keywords: [] }, history }
 }
 
-export function feedVideoUrl(video: FeedVideo): string {
+export function feedVideoUrl(video: FeedVideo): string | undefined {
+  if (video.provider === 'youtube' || !video.mediaPath) return undefined
   const base = (import.meta.env.VITE_FEED_MEDIA_BASE_URL || '/feed-media').replace(/\/$/, '')
   return `${base}/${encodeURIComponent(video.mediaPath)}`
 }
 
 export function feedPosterUrl(video: FeedVideo): string | undefined {
+  if (video.provider === 'youtube') return video.thumbnailUrl
   if (!video.posterPath) return undefined
   const base = (import.meta.env.VITE_FEED_POSTER_BASE_URL || '/feed-media').replace(/\/$/, '')
   return `${base}/${video.posterPath.split('/').map(encodeURIComponent).join('/')}`

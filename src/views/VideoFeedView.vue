@@ -14,6 +14,7 @@ const deck = ref<HTMLElement | null>(null)
 const rows = shallowRef<RankedVideo[]>([])
 const history = shallowRef<FeedHistory>({})
 const active = ref(0), ready = ref(false), failed = ref(false), exhausted = ref(false)
+const warnings = ref<string[]>([])
 let context: Awaited<ReturnType<typeof getFeedContext>> | undefined
 let session: ReturnType<typeof createFeedSession> | undefined
 let observer: IntersectionObserver | undefined
@@ -50,6 +51,7 @@ async function load() {
   observer?.disconnect()
   rows.value = []
   ready.value = false; failed.value = false; exhausted.value = false
+  warnings.value = []
   // Old cards must flush their last playback event to the old account context.
   await nextTick()
   if (current !== generation) return
@@ -58,6 +60,7 @@ async function load() {
     const next = await getFeedContext()
     if (current !== generation) return
     context = next
+    warnings.value = next.catalog.warnings ?? []
     history.value = { ...next.history.read() }
     session = createFeedSession(next.catalog, next.preferences, next.history.read, String(route.params.reelId ?? ''))
     await append()
@@ -87,6 +90,7 @@ onBeforeUnmount(() => { generation++; observer?.disconnect() })
 <template>
   <div class="video-feed">
     <h1 class="sr-only">맞춤 뉴스 피드</h1>
+    <p v-for="warning in warnings" :key="warning" class="catalog-warning" role="status">{{ warning }}</p>
     <div v-if="!rows.length" class="wait" role="status">
       <BrewStatus v-if="!ready" kind="roast" label="뉴스를 불러오는 중" />
       <template v-else-if="failed">
@@ -109,8 +113,9 @@ onBeforeUnmount(() => { generation++; observer?.disconnect() })
 
 <style scoped>
 .video-feed, .deck, .wait { height: 100%; }
-.video-feed { position: relative; overflow: hidden; background: #211a16; color: #f7ebda; }
-.deck { overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
+.video-feed { display: flex; flex-direction: column; position: relative; overflow: hidden; background: #211a16; color: #f7ebda; }
+.deck { flex: 1; min-height: 0; height: auto; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
+.catalog-warning { flex: none; margin: 0; padding: 12px 16px 12px 52px; font-size: 12px; line-height: 1.5; }
 .item { height: 100%; scroll-snap-align: start; scroll-snap-stop: always; overflow: hidden; }
 .back { position: absolute; top: 8px; left: 8px; z-index: 3; border: 0; color: #f7ebda; background: rgb(33 26 22 / 75%); }
 .wait { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }

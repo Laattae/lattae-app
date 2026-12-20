@@ -28,7 +28,7 @@ export interface RecommendationRun {
     exploration: boolean
     /** This ranker is deterministic; a random selection probability cannot be inferred. */
     selectionProbability: null
-    snapshot: {
+    snapshot: null | {
       title: string
       summary: string
       publishedAt: string | null
@@ -88,7 +88,7 @@ export async function createRecommendationRun(input: {
     ...(snapshot.pinnedFeedId === undefined ? {} : { pinnedFeedId: snapshot.pinnedFeedId }),
     items: snapshot.rows.map(({ video, score, reasons, exploration }, position) => ({
       feedId: video.id, articleId: video.articleId, position, score, reasons, exploration, selectionProbability: null,
-      snapshot: { title: video.title, summary: video.summary, publishedAt: video.publishedAt, durationSeconds: video.durationSeconds,
+      snapshot: video.provider === 'youtube' ? null : { title: video.title, summary: video.summary, publishedAt: video.publishedAt, durationSeconds: video.durationSeconds,
         newsTags: tags(video.newsTags), stockTags: tags(video.stockTags), stockCodes: video.stockCodes },
     })),
   }

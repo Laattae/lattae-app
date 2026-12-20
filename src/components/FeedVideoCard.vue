@@ -5,6 +5,8 @@ import { sourceProfile } from '@/feed/source'
 import { createPlaybackTracker } from '@/feed/playback'
 import type { FeedAction, FeedVideo } from '@/feed/types'
 import Icon from './Icon.vue'
+import FeedSourceBadge from './FeedSourceBadge.vue'
+import YoutubeFeedPlayer from './YoutubeFeedPlayer.vue'
 
 const props = defineProps<{ video: FeedVideo; active: boolean; loadMedia: boolean; liked: boolean; saved: boolean; reason: string }>()
 const emit = defineEmits<{ action: [action: FeedAction] }>()
@@ -17,6 +19,7 @@ const paused = ref(true)
 const muted = ref(true)
 const detailId = `feed-detail-${useId()}`
 const profile = computed(() => sourceProfile(props.video.source))
+const isYoutube = computed(() => props.video.provider === 'youtube')
 let entered = false
 const tracking = createPlaybackTracker(props.video.durationSeconds, action => emit('action', action))
 function currentSample() {
@@ -32,6 +35,7 @@ function waiting() { tracking.waiting(currentSample()) }
 function ended() { tracking.ended(currentSample()) }
 function mediaError() { failed.value = true; tracking.fail() }
 async function syncPlayback() {
+  if (isYoutube.value) return
   if (!props.active) { player.value?.pause(); tracking.leave(); entered = false }
   await nextTick()
   const video = player.value
@@ -64,9 +68,11 @@ onBeforeUnmount(() => { pause(); tracking.leave(); player.value?.pause(); docume
 </script>
 
 <template>
-  <div class="video-card" :class="{ open }">
+  <div class="video-card" :class="{ open, youtube: isYoutube }">
+    <YoutubeFeedPlayer v-if="isYoutube && video.youtubeVideoId" :video-id="video.youtubeVideoId" :title="video.title"
+      :active="active" :load-media="loadMedia" @action="emit('action', $event)"/>
     <video
-      v-if="loadMedia && !failed"
+      v-else-if="loadMedia && !failed"
       :key="retry"
       ref="player"
       :src="feedVideoUrl(video)"
@@ -89,7 +95,7 @@ onBeforeUnmount(() => { pause(); tracking.leave(); player.value?.pause(); docume
       <p>영상을 불러오지 못했습니다.</p>
       <button type="button" @click="failed = false; retry += 1">다시 재생</button>
     </div>
-    <button v-if="loadMedia && !failed" type="button" class="tap" :aria-label="paused ? '재생' : '일시정지'" @click="togglePlay">
+    <button v-if="!isYoutube && loadMedia && !failed" type="button" class="tap" :aria-label="paused ? '재생' : '일시정지'" @click="togglePlay">
       <span v-if="paused" class="play-hint"><Icon name="play" /></span>
     </button>
     <section class="info" @keydown.esc="open = false">
@@ -98,6 +104,7 @@ onBeforeUnmount(() => { pause(); tracking.leave(); player.value?.pause(); docume
           <span class="profile">
             <span class="avatar" aria-hidden="true">{{ profile.initial }}</span>
             <span class="name">{{ profile.name }}</span>
+            <FeedSourceBadge :provider="video.provider"/>
           </span>
           <span class="title">{{ video.title }}</span>
         </button>
@@ -107,7 +114,7 @@ onBeforeUnmount(() => { pause(); tracking.leave(); player.value?.pause(); docume
         <div class="meta">
           <span>{{ profile.name }}</span>
           <time v-if="video.publishedAt" :datetime="video.publishedAt">{{ video.publishedAt.slice(0, 10) }}</time>
-          <a v-if="video.sourceUrl" :href="video.sourceUrl" target="_blank" rel="noopener noreferrer" @click="emit('action', { type: 'click' })">기사 원문<span class="sr-only"> (새 탭)</span></a>
+          <a v-if="video.sourceUrl" :href="video.sourceUrl" target="_blank" rel="noopener noreferrer" @click="emit('action', { type: 'click' })">{{ isYoutube ? '유튜브 원본' : '기사 원문' }}<span class="sr-only"> (새 탭)</span></a>
         </div>
         <div class="tags" aria-label="뉴스 주제">
           <span v-for="tag in video.newsTags" :key="tag.key">{{ tag.label }}</span>
@@ -121,7 +128,7 @@ onBeforeUnmount(() => { pause(); tracking.leave(); player.value?.pause(); docume
       <button type="button" :aria-label="saved ? '저장 취소' : '저장'" :aria-pressed="saved" @click="emit('action', { type: 'save', on: !saved })">
         <Icon name="bookmark" :filled="saved" />
       </button>
-      <button v-if="loadMedia && !failed" type="button" :aria-label="muted ? '소리 켜기' : '소리 끄기'" @click="toggleMute">
+      <button v-if="!isYoutube && loadMedia && !failed" type="button" :aria-label="muted ? '소리 켜기' : '소리 끄기'" @click="toggleMute">
         <Icon :name="muted ? 'mute' : 'sound'" />
       </button>
     </div>
@@ -157,5 +164,10 @@ p { margin: 0; }
 .actions button[aria-pressed='true'] { color: #f3be91; }
 .media-error { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
 .media-error button { padding: 8px 14px; border: 1px solid #d9c7b7; border-radius: 8px; color: inherit; background: transparent; }
+.youtube { display: flex; flex-direction: column; padding-top: 52px; padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); overflow-y: auto; }
+.youtube::after { display: none; }
+.youtube .info { position: static; flex: none; max-height: 180px; padding: 10px 16px 4px; overflow-y: auto; text-shadow: none; }
+.youtube .actions { position: static; flex: none; flex-direction: row; justify-content: flex-end; gap: 8px; padding: 0 12px; }
+.youtube .actions button { filter: none; }
 @media (prefers-reduced-motion: reduce) { .video-card::after { transition: none; } }
 </style>

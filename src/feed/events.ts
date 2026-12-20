@@ -7,7 +7,7 @@ export interface FeedEvent {
   occurredAt: string
   sequence: number
   source: 'grid' | 'player'
-  durationSeconds: number
+  durationSeconds: number | null
   watchedSeconds?: number
   on?: boolean
   newsTags: string[]
