@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { getAlerts, getMoveDetail, getMoves, getPortfolio } from '@/api/lattae'
+import { getHomeData } from '@/api/lattae'
 import BrewMark from '@/components/BrewMark.vue'
 import BrewStatus from '@/components/BrewStatus.vue'
 import type { AlertItem, MoveView } from '@/types'
@@ -69,13 +69,12 @@ function toNotice(alert: AlertItem, move: MoveView): Notice {
 async function load() {
   failed.value = false
   try {
-    const portfolio = await getPortfolio()
+    const { portfolio, alerts, moves } = await getHomeData()
     if (!portfolio) return
-    const [alerts, moves] = await Promise.all([getAlerts(portfolio), getMoves(portfolio)])
     const ordered = [...alerts].sort(
       (a, b) => Date.parse(b.updatedAt ?? b.receivedAt) - Date.parse(a.updatedAt ?? a.receivedAt),
     )
-    const details = await Promise.all(ordered.map((alert) => getMoveDetail(alert.moveId)))
+    const details = new Map(moves.map(move => [move.id, move]))
     held.value = portfolio.holdings.length
     keywords.value = portfolio.keywords.length
     sharp.value = moves.length
@@ -83,8 +82,8 @@ async function load() {
     pending.value = alerts.filter((alert) => alert.status === 'unknown').length
     const newest = ordered[0]
     refreshed.value = newest ? clock(newest.updatedAt ?? newest.receivedAt) : ''
-    notices.value = ordered.flatMap((alert, index) => {
-      const move = details[index]
+    notices.value = ordered.flatMap((alert) => {
+      const move = details.get(alert.moveId)
       if (!move) return []
       return [toNotice(alert, move)]
     })

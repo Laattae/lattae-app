@@ -1,6 +1,7 @@
 import { DEFAULT_ALERT_PCT, type AlertItem, type AlertTargets, type CatalogHit, type MoveView, type Portfolio, type Reel, type ReelEvent, type Stock, type Tile } from '../types.ts'
 import { isLiveMoveId } from '../explain/live.ts'
 import type { InboxAlert } from './server.ts'
+import { createQueryCache } from './query-cache.ts'
 
 export type AuthProvider = 'google'
 export interface ExploreEntry { id: string; code: string; name: string; aliases: string[]; reelId: string; changePct: number; summary: string | null; reel: Reel }
@@ -13,12 +14,13 @@ interface Dependencies {
   signInGoogle: () => Promise<unknown>
   signOutGoogle: () => Promise<void>
   serverEnabled: boolean
-  fetchPortfolio: () => Promise<Portfolio | null>
-  putPortfolio: (portfolio: Portfolio) => Promise<void>
+  fetchPortfolio: (expectedUid?: string) => Promise<Portfolio | null>
+  putPortfolio: (portfolio: Portfolio, expectedUid?: string) => Promise<void>
   stocks: { enabled: boolean; search: (query: string) => Promise<Stock[]>; byCodes: (codes: string[]) => Promise<Stock[]> }
   fetchLiveMove: (id: string, weightOf: (code: string) => number | null) => Promise<MoveView | null>
   /** 로그인 사용자의 급등 알림함(lattae-api). 서버가 없으면 부르지 않는다. */
-  fetchAlerts: () => Promise<InboxAlert[]>
+  fetchAlerts: (expectedUid?: string) => Promise<InboxAlert[]>
+  now?: () => number
 }
 
 /** 알림함 한 건 → 홈 화면 알림. 제목은 푸시와 같은 모양이다(모의 급변은 [모의]). */
@@ -34,6 +36,27 @@ export function toAlertItem(a: InboxAlert): AlertItem {
 
 /** Missing integrations return empty collections, never invented records. */
 export function createApplicationApi(deps: Dependencies) {
+  const queries = createQueryCache({ now: deps.now })
+  let account: string | null | undefined, revision = 0
+  function clearQueries() { queries.clear(); revision++ }
+  function selectAccount(user: Account | null) {
+    const uid = user?.uid ?? null
+    if (account !== uid) { clearQueries(); account = uid }
+  }
+  async function assertOwner(user: Account | null, started: number) {
+    if ((await deps.currentUser())?.uid !== user?.uid || started !== revision) {
+      if (started === revision) clearQueries()
+      throw new Error('계정 또는 조회 데이터가 변경되었습니다. 다시 시도해 주세요.')
+    }
+  }
+  async function read<T>(user: Account | null, key: string, load: () => Promise<T>, ttlMs: number): Promise<T> {
+    const uid = user?.uid ?? null
+    selectAccount(user)
+    const started = revision
+    const value = await queries.get(JSON.stringify([uid, key]), async () => { await assertOwner(user, started); return load() }, ttlMs)
+    await assertOwner(user, started)
+    return value
+  }
   const draftKey = (uid?: string) => uid ? `lattae-portfolio:${encodeURIComponent(uid)}` : 'lattae-portfolio'
   function readDraft(key: string): Portfolio | null {
     const raw = deps.storage.getItem(key)
@@ -46,31 +69,52 @@ export function createApplicationApi(deps: Dependencies) {
         keywords: p.keywords.filter(k => typeof k === 'string'), notificationsEnabled: p.notificationsEnabled === true }
     } catch { return null }
   }
-  async function getPortfolio(): Promise<Portfolio | null> {
-    const user = await deps.currentUser()
-    if (user && deps.serverEnabled) return deps.fetchPortfolio()
+  async function portfolioFor(user: Account | null): Promise<Portfolio | null> {
+    selectAccount(user)
+    if (user && deps.serverEnabled) return read(user, 'portfolio', () => deps.fetchPortfolio(user.uid), 30_000)
     return readDraft(draftKey(user?.uid))
   }
-  async function inbox(): Promise<InboxAlert[]> {
-    const user = await deps.currentUser()
-    return user && deps.serverEnabled ? deps.fetchAlerts() : []
+  async function getPortfolio() { return portfolioFor(await deps.currentUser()) }
+  async function inbox(owner?: Account | null): Promise<InboxAlert[]> {
+    const user = owner === undefined ? await deps.currentUser() : owner
+    selectAccount(user)
+    return user && deps.serverEnabled ? read(user, 'inbox', () => deps.fetchAlerts(user.uid), 10_000) : []
+  }
+  async function moveDetail(id: string, portfolio: Portfolio | null, user: Account | null): Promise<MoveView | null> {
+    const weights = portfolio?.holdings.map(({ code, weight }) => [code, weight]) ?? []
+    return read(user, JSON.stringify(['move', id, weights]), () => deps.fetchLiveMove(id,
+      code => portfolio?.holdings.find(h => h.code === code)?.weight ?? null), 10_000)
   }
   return {
-    async getSession(): Promise<AuthProvider | null> { return deps.googleAuthEnabled && await deps.currentUser() ? 'google' : null },
-    async getAccount() { const user = await deps.currentUser(); return user ? { name: user.displayName ?? null, email: user.email ?? null, photoUrl: user.photoURL ?? null } : null },
+    async getSession(): Promise<AuthProvider | null> {
+      const user = await deps.currentUser(); selectAccount(user)
+      return deps.googleAuthEnabled && user ? 'google' : null
+    },
+    async getAccount() {
+      const user = await deps.currentUser(); selectAccount(user)
+      return user ? { name: user.displayName ?? null, email: user.email ?? null, photoUrl: user.photoURL ?? null } : null
+    },
     async getLastProvider(): Promise<AuthProvider | null> { return deps.storage.getItem('lattae-last-login') === 'google' ? 'google' : null },
     async signIn(provider: string): Promise<void> {
       if (provider !== 'google' || !deps.googleAuthEnabled) throw new Error('지원하는 구글 로그인 설정이 필요합니다.')
-      await deps.signInGoogle()
+      clearQueries()
+      try { await deps.signInGoogle() } finally { clearQueries() }
       if (!(await deps.currentUser())) throw new Error('로그인 상태를 확인하지 못했습니다.')
       deps.storage.setItem('lattae-last-login', 'google')
     },
-    async signOut(): Promise<void> { deps.storage.removeItem('lattae-session'); await deps.signOutGoogle() },
+    async signOut(): Promise<void> {
+      clearQueries(); deps.storage.removeItem('lattae-session')
+      try { await deps.signOutGoogle() } finally { clearQueries() }
+    },
     getPortfolio,
     async savePortfolio(portfolio: Portfolio): Promise<void> {
       const user = await deps.currentUser()
-      if (user && deps.serverEnabled) { await deps.putPortfolio(portfolio); return }
-      deps.storage.setItem(draftKey(user?.uid), JSON.stringify(portfolio))
+      selectAccount(user); clearQueries()
+      try {
+        if (user && deps.serverEnabled) await deps.putPortfolio(portfolio, user.uid)
+        else deps.storage.setItem(draftKey(user?.uid), JSON.stringify(portfolio))
+        if ((await deps.currentUser())?.uid !== user?.uid) throw new Error('계정이 변경되었습니다.')
+      } finally { clearQueries() }
     },
     listKeywords: () => ['반도체', '2차전지', '바이오', '플랫폼', '방산', '자동차'],
     async searchStocks(query: string): Promise<Stock[]> { return deps.stocks.enabled ? deps.stocks.search(query) : [] },
@@ -81,16 +125,22 @@ export function createApplicationApi(deps: Dependencies) {
     },
     async getMoveDetail(id: string): Promise<MoveView | null> {
       if (!isLiveMoveId(id)) return null
-      const portfolio = await getPortfolio()
-      return deps.fetchLiveMove(id, code => portfolio?.holdings.find(h => h.code === code)?.weight ?? null)
+      const user = await deps.currentUser()
+      return moveDetail(id, await portfolioFor(user), user)
+    },
+    async getHomeData() {
+      const user = await deps.currentUser(), portfolio = await portfolioFor(user)
+      if (!portfolio) return { portfolio, alerts: [] as AlertItem[], moves: [] as MoveView[] }
+      const alerts = await inbox(user)
+      const details = await Promise.all([...new Set(alerts.map(a => a.moveId))].map(id => moveDetail(id, portfolio, user)))
+      return { portfolio, alerts: alerts.map(toAlertItem), moves: details.filter((m): m is MoveView => m !== null) }
     },
     // List/quote/legacy-card services do not exist yet. Real video feeds use feed.ts.
     // 급변 = 알림함에 있는 급변의 상세. 알림함은 서버가 계정별로 거른다(내 종목 · 내 기준 · 넣은 뒤).
     async getMoves(portfolio: Portfolio): Promise<MoveView[]> {
-      const alerts = await inbox()
-      const weightOf = (code: string) => portfolio.holdings.find(h => h.code === code)?.weight ?? null
+      const user = await deps.currentUser(), alerts = await inbox(user)
       const ids = [...new Set(alerts.map(a => a.moveId))]
-      const moves = await Promise.all(ids.map(id => deps.fetchLiveMove(id, weightOf)))
+      const moves = await Promise.all(ids.map(id => moveDetail(id, portfolio, user)))
       return moves.filter((m): m is MoveView => m !== null)
     },
     async getAlerts(_portfolio: Portfolio): Promise<AlertItem[]> { return (await inbox()).map(toAlertItem) },

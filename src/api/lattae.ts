@@ -11,7 +11,7 @@ const storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
 }
 const api = createApplicationApi({ storage, currentUser: currentGoogleUser, googleAuthEnabled,
   signInGoogle: signInWithGoogle, signOutGoogle: signOutGoogle, serverEnabled, fetchPortfolio, putPortfolio,
-  stocks: stockClient, fetchLiveMove, fetchAlerts: () => fetchAlerts() })
+  stocks: stockClient, fetchLiveMove, fetchAlerts: uid => fetchAlerts(30, uid) })
 export const { getSession, getAccount, getLastProvider, signIn, signOut, getPortfolio, savePortfolio,
-  listKeywords, searchStocks, getStocks, getAlertTargets, getMoveDetail, getMoves, getAlerts, getWatchGrid,
+  listKeywords, searchStocks, getStocks, getAlertTargets, getMoveDetail, getHomeData, getMoves, getAlerts, getWatchGrid,
   searchCatalog, getReels, listExplore, listExplorePage, postFeedback, postReelEvent } = api

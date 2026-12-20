@@ -33,4 +33,13 @@ describe('stock master client', () => {
     assert.equal(createStockClient(undefined, fakeFetch([]).fetcher).enabled, false)
     await assert.rejects(createStockClient('https://api.example.com', fakeFetch({}, 500).fetcher).search('삼성'), /stocks 500/)
   })
+  it('coalesces searches and caches equivalent code lookups', async () => {
+    const { urls, fetcher } = fakeFetch([SAMSUNG, GYERYONG])
+    const client = createStockClient('https://api.example.com', fetcher)
+    await Promise.all([client.search('삼전'), client.search(' 삼전 ')])
+    await client.search('삼전')
+    await client.byCodes(['013580', '005930'])
+    await client.byCodes(['005930', '013580', '005930'])
+    assert.equal(urls.length, 2)
+  })
 })

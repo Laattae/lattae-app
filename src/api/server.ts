@@ -2,7 +2,7 @@
  * lattae-api(Spring) 경계다. 로그인한 사용자 본인의 데이터만 다룬다.
  * 요청마다 Firebase ID 토큰을 Authorization: Bearer로 보낸다.
  */
-import { googleIdToken } from '@/lib/auth'
+import { currentGoogleUser } from '@/lib/auth'
 import type { Portfolio } from '@/types'
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
@@ -10,9 +10,12 @@ const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 /** API 주소가 설정돼 있을 때만 서버에 저장한다. 없으면 이 기기(localStorage)에 저장한다. */
 export const serverEnabled = Boolean(baseUrl)
 
-async function request(path: string, init: RequestInit = {}): Promise<Response> {
-  const token = await googleIdToken()
-  if (!token) throw new Error('로그인이 필요합니다')
+async function request(path: string, init: RequestInit = {}, expectedUid?: string): Promise<Response> {
+  const user = await currentGoogleUser()
+  if (!user) throw new Error('로그인이 필요합니다')
+  if (expectedUid && user.uid !== expectedUid) throw new Error('계정이 변경되었습니다.')
+  const token = await user.getIdToken()
+  if ((await currentGoogleUser())?.uid !== user.uid) throw new Error('계정이 변경되었습니다.')
   return fetch(`${baseUrl}${path}`, {
     ...init,
     headers: { ...init.headers, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -20,15 +23,15 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
 }
 
 /** 저장된 포트폴리오. 아직 없으면 null이다. */
-export async function fetchPortfolio(): Promise<Portfolio | null> {
-  const res = await request('/api/me/portfolio')
+export async function fetchPortfolio(expectedUid?: string): Promise<Portfolio | null> {
+  const res = await request('/api/me/portfolio', {}, expectedUid)
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`fetchPortfolio ${res.status}`)
   return (await res.json()) as Portfolio
 }
 
-export async function putPortfolio(portfolio: Portfolio): Promise<void> {
-  const res = await request('/api/me/portfolio', { method: 'PUT', body: JSON.stringify(portfolio) })
+export async function putPortfolio(portfolio: Portfolio, expectedUid?: string): Promise<void> {
+  const res = await request('/api/me/portfolio', { method: 'PUT', body: JSON.stringify(portfolio) }, expectedUid)
   if (!res.ok) throw new Error(`putPortfolio ${res.status}`)
 }
 
@@ -50,8 +53,8 @@ export interface InboxAlert {
   simulated: boolean
 }
 
-export async function fetchAlerts(days = 30): Promise<InboxAlert[]> {
-  const res = await request(`/api/me/alerts?days=${days}`)
+export async function fetchAlerts(days = 30, expectedUid?: string): Promise<InboxAlert[]> {
+  const res = await request(`/api/me/alerts?days=${days}`, {}, expectedUid)
   if (!res.ok) throw new Error(`fetchAlerts ${res.status}`)
   return ((await res.json()) as { alerts: InboxAlert[] }).alerts
 }

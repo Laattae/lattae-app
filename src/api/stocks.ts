@@ -3,6 +3,7 @@
  * API 주소(VITE_API_BASE_URL)가 없으면 enabled = false이고, 검색 결과는 비어 있다.
  */
 import type { Stock } from '@/types'
+import { createQueryCache } from './query-cache.ts'
 
 export interface MasterStock {
   code: string
@@ -24,10 +25,13 @@ export function toStock(stock: MasterStock): Stock {
 
 export function createStockClient(baseUrl: string | undefined, fetcher: Fetch) {
   const base = (baseUrl ?? '').replace(/\/$/, '')
+  const cache = createQueryCache()
   async function get(path: string): Promise<MasterStock[]> {
-    const res = await fetcher(`${base}/api/stocks${path}`)
-    if (!res.ok) throw new Error(`stocks ${res.status}`)
-    return (await res.json()) as MasterStock[]
+    return cache.get(path, async () => {
+      const res = await fetcher(`${base}/api/stocks${path}`)
+      if (!res.ok) throw new Error(`stocks ${res.status}`)
+      return (await res.json()) as MasterStock[]
+    }, 300_000)
   }
   return {
     enabled: Boolean(base),
@@ -39,7 +43,7 @@ export function createStockClient(baseUrl: string | undefined, fetcher: Fetch) {
     },
     /** 코드로 여러 종목(포트폴리오 표시). 마스터에 없는 코드는 빠진다. */
     async byCodes(codes: string[]): Promise<Stock[]> {
-      const wanted = [...new Set(codes)].filter(Boolean)
+      const wanted = [...new Set(codes)].filter(Boolean).sort()
       if (!base || !wanted.length) return []
       return (await get(`?codes=${wanted.map(encodeURIComponent).join(',')}`)).map(toStock)
     },
