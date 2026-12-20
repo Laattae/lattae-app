@@ -8,7 +8,8 @@ export function makeFeedEvent(video: FeedVideo, action: FeedAction, meta: { sess
     feedId: video.id, type: action.type, source: meta.source, occurredAt: new Date(meta.now ?? Date.now()).toISOString(),
     durationSeconds: video.durationSeconds, newsTags: video.newsTags.map(tag => tag.key),
     stockTags: video.stockTags.map(tag => tag.key), stockCodes: [...video.stockCodes],
-    ...(action.type === 'view' ? { watchedSeconds: action.watchedSeconds, playbackId: action.playbackId } : {}),
+    ...(action.type === 'view' || action.type === 'play' ? { watchedSeconds: action.watchedSeconds, playbackId: action.playbackId } : {}),
+    ...(action.type === 'play' ? { replay: action.replay } : {}),
     ...(action.type === 'like' || action.type === 'save' ? { on: action.on } : {}),
     ...(meta.recommendationId ? {recommendationId:meta.recommendationId,position:meta.position} : {}),
   }
@@ -24,6 +25,7 @@ export function restoreFeedHistory(server: FeedHistory, pending: FeedEvent[], vi
     const clock = previous?.clocks?.[event.type]
     const newer = !clock || now > clock.occurredAt || (now === clock.occurredAt && (event.sequence > clock.sequence || (event.sequence === clock.sequence && event.eventId > clock.eventId)))
     const action: FeedAction = event.type === 'view' ? {type:'view',watchedSeconds:event.watchedSeconds ?? 0} :
+      event.type === 'play' ? {type:'play',watchedSeconds:event.watchedSeconds ?? 0,playbackId:event.playbackId ?? '',replay:event.replay === true} :
       event.type === 'like' || event.type === 'save' ? {type:event.type,on:event.on === true} : {type:event.type}
     const next = newer ? updateReaction(previous,video,action,now) : { ...previous! }
     if (event.type === 'view') next.watchRatio = Math.max(next.watchRatio,Math.min(1,(event.watchedSeconds ?? 0)/Math.max(1,event.durationSeconds)))
