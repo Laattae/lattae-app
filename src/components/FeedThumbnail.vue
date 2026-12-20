@@ -3,6 +3,7 @@ import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { feedPosterUrl, feedVideoUrl } from '@/api/feed'
 import type { FeedVideo } from '@/feed/types'
 import { youtubeEnabled } from '@/feed/youtube-consent'
+import { requiresYoutubeConsent } from '@/feed/media'
 import FeedSourceBadge from './FeedSourceBadge.vue'
 
 const props = defineProps<{ video: FeedVideo; active: boolean }>()
@@ -31,7 +32,7 @@ onBeforeUnmount(stop)
 
 <template>
   <div class="thumbnail" aria-hidden="true">
-    <img v-if="(video.provider !== 'youtube' || youtubeEnabled) && feedPosterUrl(video) && !posterFailed" :src="feedPosterUrl(video)" alt="" loading="lazy" decoding="async" width="320" height="568" @error="posterFailed = true"/>
+    <img v-if="feedPosterUrl(video) && (!requiresYoutubeConsent(feedPosterUrl(video)) || youtubeEnabled) && !posterFailed" :src="feedPosterUrl(video)" alt="" loading="lazy" decoding="async" width="320" height="568" @error="posterFailed = true"/>
     <span v-else class="thumbnail-placeholder"><FeedSourceBadge :provider="video.provider"/><span>{{ video.provider === 'youtube' ? 'YouTube' : '썸네일 없음' }}</span></span>
     <video v-if="video.provider !== 'youtube' && active && !failed" ref="player" :src="feedVideoUrl(video)" :poster="feedPosterUrl(video)"
       :class="{ ready }" muted loop playsinline preload="auto" tabindex="-1" disablepictureinpicture

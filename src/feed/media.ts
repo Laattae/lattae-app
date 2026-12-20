@@ -9,6 +9,18 @@ export function youtubeWatchUrl(id: string): string {
   return `https://www.youtube.com/watch?v=${id}`
 }
 
+/** 라떼 API가 대신 전달하는 YouTube 썸네일 주소. 허용 전에도 기기가 Google(i.ytimg.com)에 연결되지 않는다. */
+export function youtubeThumbnailProxyUrl(apiBaseUrl: string, id: string | undefined): string | undefined {
+  if (!apiBaseUrl || !id || !/^[A-Za-z0-9_-]{11}$/.test(id)) return undefined
+  return `${apiBaseUrl.replace(/\/$/, '')}/api/feed/youtube/${id}/thumbnail`
+}
+
+/** Google 서버에서 직접 받는 주소인지. 이런 주소는 YouTube 연결 허용 뒤에만 불러온다. */
+export function requiresYoutubeConsent(url: string | undefined): boolean {
+  if (!url) return false
+  try { return /(^|\.)(ytimg|youtube|googlevideo|ggpht)\.com$/.test(new URL(url).hostname) } catch { return false }
+}
+
 export function validYoutubeThumbnail(value: unknown, id: string): boolean {
   if (value === undefined) return true
   if (typeof value !== 'string') return false

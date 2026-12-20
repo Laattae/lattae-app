@@ -7,6 +7,7 @@ const route = useRoute()
 </script>
 
 <template>
-  <VideoFeedView v-if="!route.params.reelId || String(route.params.reelId).startsWith('article-')" />
+  <!-- 피드 영상(article-, youtube-)은 새 피드, 그 밖의 id는 급변 릴스 -->
+  <VideoFeedView v-if="!route.params.reelId || /^(article|youtube)-/.test(String(route.params.reelId))" />
   <LegacyReelsView v-else />
 </template>

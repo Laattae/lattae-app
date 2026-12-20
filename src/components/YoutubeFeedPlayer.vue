@@ -3,10 +3,10 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { claimYoutubePlayer, releaseYoutubePlayer, loadYoutubeApi, youtubeErrorMessage, type YoutubePlayer } from '@/feed/youtube-api'
 import { createYoutubeControl } from '@/feed/youtube-control'
 import { youtubeEnabled, setYoutubeEnabled } from '@/feed/youtube-consent'
-import { youtubeWatchUrl } from '@/feed/media'
+import { requiresYoutubeConsent, youtubeWatchUrl } from '@/feed/media'
 import type { FeedAction } from '@/feed/types'
 
-const props = defineProps<{ videoId: string; title: string; active: boolean; loadMedia: boolean }>()
+const props = defineProps<{ videoId: string; title: string; active: boolean; loadMedia: boolean; poster?: string }>()
 const emit = defineEmits<{ action: [action: FeedAction] }>()
 const frame = ref<HTMLElement | null>(null), mount = ref<HTMLElement | null>(null)
 const error = ref(''), loading = ref(false), blocked = ref(false)
@@ -81,7 +81,8 @@ onBeforeUnmount(() => { disposed = true; destroy(); observer?.disconnect(); docu
 <template>
   <div class="youtube-media">
     <div ref="frame" class="youtube-frame">
-      <div v-if="!youtubeEnabled" class="player-message">
+      <img v-if="!youtubeEnabled && poster && !requiresYoutubeConsent(poster)" class="youtube-poster" :src="poster" alt="" decoding="async"/>
+      <div v-if="!youtubeEnabled" class="player-message" :class="{ 'over-poster': poster && !requiresYoutubeConsent(poster) }">
         <p>유튜브 영상을 재생하려면 연결을 허용해 주세요.</p>
         <p class="muted">플레이어를 불러오면 Google에 접속 정보가 전달될 수 있습니다.</p>
         <button type="button" @click="setYoutubeEnabled(true)">유튜브 연결 허용</button>
@@ -104,6 +105,8 @@ onBeforeUnmount(() => { disposed = true; destroy(); observer?.disconnect(); docu
 <style scoped>
 .youtube-media { display: flex; flex: 1; flex-direction: column; min-height: 235px; background: #000; }
 .youtube-frame { position: relative; flex: 1; min-height: 200px; min-width: 200px; }
+.youtube-poster { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .45; }
+.player-message.over-poster { position: relative; background: rgb(0 0 0 / 35%); }
 .youtube-mount { position: absolute; inset: 0; width: 100%; height: 100%; }
 .youtube-mount :deep(iframe) { display: block; width: 100%; height: 100%; border: 0; }
 .player-message { display: flex; min-height: 200px; height: 100%; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 20px; text-align: center; }
