@@ -24,7 +24,8 @@ async function append() {
   if (appending || !session || exhausted.value) return
   appending = true
   const current = generation, previous = session
-  const { rows: next, context: ranking } = session.nextWithContext(8)
+  const { rows: next, context: ranking } = await session.nextWithContext(8)
+  if (current !== generation || session !== previous) return
   const batch = await recordRecommendation(context!, next, 'player', rows.value.length ? 'append' : 'initial', undefined, ranking)
   if (current !== generation || session !== previous) return
   rows.value = [...rows.value, ...batch]
@@ -62,7 +63,7 @@ async function load() {
     context = next
     warnings.value = next.catalog.warnings ?? []
     history.value = { ...next.history.read() }
-    session = createFeedSession(next.catalog, next.preferences, next.history.read, String(route.params.reelId ?? ''))
+    session = createFeedSession(next.catalog, next.preferences, next.history.read, String(route.params.reelId ?? ''), next.rank, next.hiddenFeedIds)
     await append()
   } catch { if (current === generation) failed.value = true }
   finally { if (current === generation) ready.value = true }
