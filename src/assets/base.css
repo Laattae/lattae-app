@@ -23,9 +23,13 @@
   box-sizing: border-box;
 }
 
+/* 문서 전체는 움직이지 않는다. 스크롤은 각 화면의 .view 안에서만 한다.
+   모바일에서 문서가 같이 밀리면(바운스 · 주소창 높이 변화) 상단 바와 탭바가 화면과 함께 움직인다 */
 html,
 body {
   height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
 }
 
 html {

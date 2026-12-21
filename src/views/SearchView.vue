@@ -7,6 +7,8 @@ import BrewMark from '@/components/BrewMark.vue'
 import BrewStatus from '@/components/BrewStatus.vue'
 import Icon from '@/components/Icon.vue'
 import FeedThumbnail from '@/components/FeedThumbnail.vue'
+import PullIndicator from '@/components/PullIndicator.vue'
+import { usePullToRefresh } from '@/lib/use-pull-refresh'
 import { selectPreview } from '@/feed/preview'
 import type { FeedAction, FeedVideo, RankedVideo } from '@/feed/types'
 
@@ -95,10 +97,15 @@ function visibility() {
   else schedulePreview()
 }
 
-async function load() {
+// 당겨서 새로고침: 피드 목록을 다시 받는다
+const { distance, refreshing } = usePullToRefresh(scroller, () => load(true))
+
+/** quiet: 당겨서 새로고침. 지금 목록을 둔 채로 다시 받는다(로딩 화면으로 바꾸지 않는다). */
+async function load(quiet = false) {
   const current = ++generation
   recorder = undefined; gridContext = undefined; gridRanking = undefined; previewId.value = null; observationGeneration++
-  ready.value = false; failed.value = false
+  if (!quiet) ready.value = false
+  failed.value = false
   warnings.value = []
   try {
     const context = await getFeedContext()
@@ -146,11 +153,12 @@ onBeforeUnmount(() => {
         <input v-model="query" type="search" placeholder="뉴스, 종목, 관심 주제" autocomplete="off" />
       </label>
     </header>
+    <PullIndicator :distance="distance" :refreshing="refreshing" />
     <p v-for="warning in warnings" :key="warning" class="note" role="status">{{ warning }}</p>
     <BrewStatus v-if="!ready" kind="roast" />
     <div v-else-if="failed" class="empty" role="alert">
       <p class="note">뉴스를 불러오지 못했습니다.</p>
-      <button type="button" class="text-btn" @click="load">다시 시도</button>
+      <button type="button" class="text-btn" @click="load()">다시 시도</button>
     </div>
     <div v-else-if="!sheets.length" class="empty" role="status">
       <BrewMark kind="roast" :size="96" />
