@@ -4,6 +4,7 @@
  */
 import type { Stock } from '@/types'
 import { createQueryCache } from './query-cache.ts'
+import { stockDisplayName } from '../lib/stock-name.ts'
 
 export interface MasterStock {
   code: string
@@ -20,7 +21,7 @@ export interface MasterStock {
 type Fetch = (input: string) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>
 
 export function toStock(stock: MasterStock): Stock {
-  return { code: stock.code, name: stock.name, aliases: stock.aliases, keywords: [], sector: stock.market, alertMonitored: stock.alertMonitored }
+  return { code: stock.code, name: stockDisplayName(stock.code, stock.name), aliases: stock.aliases, keywords: [], sector: stock.market, alertMonitored: stock.alertMonitored }
 }
 
 export function createStockClient(baseUrl: string | undefined, fetcher: Fetch) {

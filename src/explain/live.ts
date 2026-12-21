@@ -3,6 +3,7 @@
  * provenance='live'와 설명 실행 기록 id(explanationRunId)를 함께 둔다.
  */
 import type { CauseType, MoveScope, MoveView, Source, SourceRole } from '../types.ts'
+import { stockDisplayName } from '../lib/stock-name.ts'
 
 export interface AlertMove {
   source?: string
@@ -51,7 +52,7 @@ export function toMoveView(m: AlertMove, weight: number | null): MoveView {
   // 근거를 확인하지 못한 설명(UNCONFIRMED)은 원인 유형이 있어도 '원인 미확인'으로 보여 준다.
   const causeType = m.causeStatus === 'UNCONFIRMED' ? 'unknown' : CAUSE[m.causeType] ?? 'unknown'
   return {
-    id: m.moveId, code: m.code, name: m.name, reelId: '', changePct: m.changePct, close: m.price,
+    id: m.moveId, code: m.code, name: stockDisplayName(m.code, m.name), reelId: '', changePct: m.changePct, close: m.price,
     scope: scope === 'market' || scope === 'theme' || scope === 'stock' ? (scope as MoveScope) : null,
     causeType, summary: m.causeSummary || null, details: m.causeDetails ?? [], sources, relatedCodes: [],
     asOfLabel: `${m.tradingDate} 기준`, weight, related: [], vote: null,

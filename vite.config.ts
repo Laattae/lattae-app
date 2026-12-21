@@ -67,6 +67,8 @@ export default defineConfig({
     }),
   ],
   resolve: {
+    // Source TypeScript must win over checked-in JavaScript compilation copies.
+    extensions: ['.mjs', '.mts', '.ts', '.tsx', '.js', '.jsx', '.json'],
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
