@@ -1,6 +1,6 @@
 <script setup lang="ts">
 defineProps<{
-  name: 'home' | 'reels' | 'bell' | 'back' | 'search' | 'user' | 'heart' | 'bookmark' | 'play' | 'sound' | 'mute'
+  name: 'home' | 'map' | 'reels' | 'bell' | 'back' | 'search' | 'user' | 'heart' | 'bookmark' | 'play' | 'sound' | 'mute'
   filled?: boolean
 }>()
 </script>
@@ -14,6 +14,12 @@ defineProps<{
       stroke-width="1.7"
       stroke-linejoin="round"
     />
+    <g v-else-if="name === 'map'" stroke="currentColor" stroke-width="1.7">
+      <path d="m9.6 10.4-3.1-4m7 4 4-4m-4 7 4 4m-7-4-4 4" />
+      <circle cx="12" cy="12" r="3.2" />
+      <circle cx="5" cy="5" r="2" /><circle cx="19" cy="5" r="2" />
+      <circle cx="5" cy="19" r="2" /><circle cx="19" cy="19" r="2" />
+    </g>
     <g v-else-if="name === 'reels'" stroke="currentColor" stroke-width="1.7">
       <rect x="7" y="3" width="10" height="18" rx="2" />
       <path d="M10 8h4M10 12h4M10 16h4" stroke-linecap="round" />

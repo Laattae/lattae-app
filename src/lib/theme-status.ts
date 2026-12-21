@@ -5,6 +5,20 @@
 
 export interface GroupLeader { code: string; name: string; changePct: number }
 
+export interface InvestorFlow {
+  tradingDate: string
+  fetchedAt: string | null
+  source: 'KIWOOM_KA10059'
+  unit: 'KRW_100M'
+  personalNetBuy: number | null
+  institutionNetBuy: number | null
+  foreignNetBuy: number | null
+  coveredMembers: number
+  totalMembers: number
+  status: 'available' | 'unavailable'
+  provisional: boolean
+}
+
 export interface MarketGroup {
   /** 'sector:반도체' · 'theme:AI·데이터센터' */
   key: string
@@ -25,12 +39,45 @@ export interface MarketGroup {
   /** 구성 종목 하루 등락률(장중 문서에만 있다) */
   memberMoves: Record<string, number>
   asOf: string
+  investorFlow?: InvestorFlow | null
 }
 
 export interface MarketGroups { groups: MarketGroup[]; marketPct: number | null; asOf: string | null }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0
+
+const kstDay = (now: number) => new Date(now + 9 * 60 * 60_000).toISOString().slice(0, 10)
+
+export function parseInvestorFlow(value: unknown, now = Date.now()): InvestorFlow | null {
+  if (!value || typeof value !== 'object') return null
+  const x = value as Record<string, unknown>
+  if (x.source !== 'KIWOOM_KA10059' || x.unit !== 'KRW_100M' || x.tradingDate !== kstDay(now)
+    || !Number.isSafeInteger(x.coveredMembers) || !Number.isSafeInteger(x.totalMembers)
+    || (x.coveredMembers as number) < 0 || (x.totalMembers as number) < 0 || (x.coveredMembers as number) > (x.totalMembers as number)
+    || !['available', 'unavailable'].includes(String(x.status)) || typeof x.provisional !== 'boolean') return null
+  const age = str(x.fetchedAt) ? now - Date.parse(x.fetchedAt) : Infinity
+  if (x.status === 'available' && (!(x.totalMembers as number) || x.coveredMembers !== x.totalMembers
+    || ![x.personalNetBuy, x.institutionNetBuy, x.foreignNetBuy].every(num) || !Number.isFinite(age) || age < -60_000
+    || kstDay(Date.parse(String(x.fetchedAt))) !== x.tradingDate || x.provisional && age > 20 * 60_000)) return null
+  return { tradingDate: x.tradingDate as string, fetchedAt: str(x.fetchedAt) ? x.fetchedAt : null,
+    source: 'KIWOOM_KA10059', unit: 'KRW_100M', personalNetBuy: x.status === 'available' ? x.personalNetBuy as number : null,
+    institutionNetBuy: x.status === 'available' ? x.institutionNetBuy as number : null,
+    foreignNetBuy: x.status === 'available' ? x.foreignNetBuy as number : null,
+    coveredMembers: x.coveredMembers as number, totalMembers: x.totalMembers as number,
+    status: x.status as InvestorFlow['status'], provisional: x.provisional }
+}
+
+export function investorFlowRows(value: InvestorFlow | null | undefined, now = Date.now()) {
+  const flow = parseInvestorFlow(value, now)
+  return ([['개인', 'personalNetBuy'], ['기관', 'institutionNetBuy'], ['외국인', 'foreignNetBuy']] as const).map(([label, key]) => {
+    const amount = flow?.status === 'available' ? flow[key] : null
+    if (amount === null || amount === undefined) return { label, value: '미확인', direction: 'unknown' as const }
+    const abs = Math.abs(amount)
+    const magnitude = abs > 0 && abs < .01 ? '0.01억 미만' : `${new Intl.NumberFormat('ko-KR', { minimumFractionDigits: abs > 0 && abs < .1 ? 2 : 1, maximumFractionDigits: abs > 0 && abs < .1 ? 2 : 1 }).format(abs)}억`
+    return { label, value: `${amount > 0 ? '+' : amount < 0 ? '−' : ''}${magnitude}`, direction: amount > 0 ? 'up' as const : amount < 0 ? 'down' as const : 'flat' as const }
+  })
+}
 
 function leaders(v: unknown): GroupLeader[] {
   if (!Array.isArray(v)) return []
@@ -39,7 +86,7 @@ function leaders(v: unknown): GroupLeader[] {
 }
 
 /** 모양이 맞지 않는 그룹은 버린다(값을 채워 넣지 않는다). */
-export function parseMarketGroups(raw: unknown): MarketGroups {
+export function parseMarketGroups(raw: unknown, now = Date.now()): MarketGroups {
   const body = (raw ?? {}) as Record<string, unknown>
   const groups: MarketGroup[] = []
   for (const g of Array.isArray(body.groups) ? body.groups : []) {
@@ -49,11 +96,13 @@ export function parseMarketGroups(raw: unknown): MarketGroups {
     if (![x.members, x.live, x.avgPct, x.avg5mPct, x.up, x.down, x.relPct].every(num)) continue
     const moves: Record<string, number> = {}
     for (const [code, pct] of Object.entries((x.memberMoves ?? {}) as Record<string, unknown>)) if (num(pct)) moves[code] = pct
+    const flow = parseInvestorFlow(x.investorFlow, now)
     groups.push({
       key: x.group, kind: x.kind, name: x.name, members: x.members as number, live: x.live as number,
       avgPct: x.avgPct as number, avg5mPct: x.avg5mPct as number, up: x.up as number, down: x.down as number,
       relPct: x.relPct as number, leadersUp: leaders(x.leadersUp), leadersDown: leaders(x.leadersDown),
       memberCodes: Array.isArray(x.memberCodes) ? x.memberCodes.filter(str) : [], memberMoves: moves, asOf: x.asOf,
+      investorFlow: flow?.totalMembers === x.members ? flow : null,
     })
   }
   return { groups, marketPct: num(body.marketPct) ? body.marketPct : null, asOf: str(body.asOf) ? body.asOf : null }

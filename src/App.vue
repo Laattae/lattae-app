@@ -6,6 +6,7 @@ import InstallGuide from './components/InstallGuide.vue'
 import { feedSyncNotice } from './api/feed-events'
 import { recommendationSyncNotice } from './api/recommendation-events'
 import { explanationSyncNotice } from './api/explanation-events'
+import { APP_TABS } from './lib/tabs'
 
 // 활동 기록 · 추천 기록 전송 상태 중 하나만 보인다(저장 실패 경고가 보관 중 안내보다 먼저).
 const syncNotice = computed(() => {
@@ -17,11 +18,12 @@ const router = useRouter()
 const framed = computed(() => route.meta.frame === true)
 const motion = ref('settle')
 
-const tabs = ['home', 'search', 'profile']
+const tabs: readonly string[] = APP_TABS.map(tab => tab.name)
 const rank: Record<string, number> = {
   login: 0,
   onboarding: 0,
   home: 1,
+  mindmap: 1,
   search: 1,
   profile: 1,
   holdings: 2,
