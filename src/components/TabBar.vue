@@ -2,19 +2,16 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import Icon from './Icon.vue'
+import { APP_TABS } from '../lib/tabs'
 
 const route = useRoute()
-const tabs = [
-  { to: '/home', name: 'home', label: '홈', icon: 'home' },
-  { to: '/search', name: 'search', label: '검색', icon: 'search' },
-  { to: '/me', name: 'profile', label: '내 정보', icon: 'user' },
-] as const
+const tabs = APP_TABS
 const compact = computed(() => route.name === 'reels')
 const current = computed(() => tabs.findIndex((tab) => tab.name === route.name))
 </script>
 
 <template>
-  <nav class="tabs" :class="{ compact }" aria-label="주요">
+  <nav class="tabs" :class="{ compact }" :style="{ '--tabs-count': tabs.length }" aria-label="주요">
     <span
       v-if="current >= 0"
       class="pill"
@@ -26,6 +23,7 @@ const current = computed(() => tabs.findIndex((tab) => tab.name === route.name))
       :key="tab.to"
       :to="tab.to"
       :aria-label="tab.label"
+      :title="tab.label"
       :aria-current="route.name === tab.name ? 'page' : undefined"
     >
       <Icon :name="tab.icon" />
@@ -41,7 +39,7 @@ const current = computed(() => tabs.findIndex((tab) => tab.name === route.name))
   bottom: calc(12px + env(safe-area-inset-bottom));
   left: 16px;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(var(--tabs-count), 1fr);
   height: 52px;
   padding: 6px;
   border: 1px solid rgb(247 235 218 / 28%);
@@ -63,7 +61,7 @@ const current = computed(() => tabs.findIndex((tab) => tab.name === route.name))
   top: 6px;
   bottom: 6px;
   left: 6px;
-  width: calc((100% - 12px) / 3);
+  width: calc((100% - 12px) / var(--tabs-count));
   border-radius: 999px;
   background: rgb(247 235 218 / 18%);
   transition:
@@ -78,12 +76,12 @@ const current = computed(() => tabs.findIndex((tab) => tab.name === route.name))
   top: 4px;
   bottom: 4px;
   left: 4px;
-  width: calc((100% - 8px) / 3);
+  width: calc((100% - 8px) / var(--tabs-count));
 }
 
 .tabs.compact {
-  right: 72px;
-  left: 72px;
+  right: 40px;
+  left: 40px;
   height: 46px;
   padding: 4px;
 }

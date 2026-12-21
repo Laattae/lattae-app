@@ -4,6 +4,7 @@
  */
 import { currentGoogleUser } from '@/lib/auth'
 import type { Portfolio } from '@/types'
+import type { MindmapDays } from '../mindmap/types'
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 
@@ -57,6 +58,12 @@ export async function fetchAlerts(days = 30, expectedUid?: string): Promise<Inbo
   const res = await request(`/api/me/alerts?days=${days}`, {}, expectedUid)
   if (!res.ok) throw new Error(`fetchAlerts ${res.status}`)
   return ((await res.json()) as { alerts: InboxAlert[] }).alerts
+}
+
+export async function fetchMindmap(days: MindmapDays, expectedUid: string): Promise<unknown> {
+  const res = await request(`/api/me/mindmap?days=${days}`, { signal: AbortSignal.timeout(15_000) }, expectedUid)
+  if (!res.ok) throw new Error(`fetchMindmap ${res.status}`)
+  return res.json()
 }
 
 /** 피드 반응 한 건. eventId가 같으면 서버는 한 번만 저장한다. */

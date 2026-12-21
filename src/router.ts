@@ -18,6 +18,7 @@ export const router = createRouter({
     { path: '/login', name: 'login', component: LoginView, meta: { title: '로그인' } },
     { path: '/onboarding', name: 'onboarding', component: OnboardingView, meta: { title: '포트폴리오' } },
     { path: '/home', name: 'home', component: HomeView, meta: { title: '홈', frame: true } },
+    { path: '/mindmap', name: 'mindmap', component: () => import('@/views/MindmapView.vue'), meta: { title: '연결 지도', frame: true } },
     { path: '/search', name: 'search', component: SearchView, meta: { title: '검색', frame: true } },
     { path: '/me', name: 'profile', component: ProfileView, meta: { title: '내 정보', frame: true } },
     { path: '/me/holdings', name: 'holdings', component: HoldingsView, meta: { title: '종목 연결' } },

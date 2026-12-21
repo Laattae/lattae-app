@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { getStocks, savePortfolio } from '@/api/lattae'
+import { savePortfolio } from '@/api/lattae'
 import { marketClient } from '@/api/market'
 import ChangePct from '@/components/ChangePct.vue'
 import { formatPct } from '@/lib/format'
 import { stockDisplayName } from '@/lib/stock-name'
 import {
-  asOfLabel, breadth, groupsForKeyword, pickHeldGroups, pickSelectedGroups, toggleGroupKeyword, trendLabel,
+  asOfLabel, breadth, groupsForKeyword, investorFlowRows, pickHeldGroups, pickSelectedGroups, toggleGroupKeyword, trendLabel,
   type MarketGroup, type MarketGroups,
 } from '@/lib/theme-status'
 import type { Portfolio } from '@/types'
@@ -20,7 +20,6 @@ const emit = defineEmits<{ saved: [portfolio: Portfolio] }>()
 
 const data = ref<MarketGroups | null>(null)
 const failed = ref(false)
-const names = ref<Record<string, string>>({})
 const stored = localStorage.getItem(MODE_KEY)
 const mode = ref<Mode>(stored === 'held' || stored === 'picked' ? stored : props.portfolio.holdings.length ? 'held' : 'picked')
 const expanded = ref(false)
@@ -33,8 +32,8 @@ const groups = computed(() => data.value?.groups ?? [])
 const held = computed(() => pickHeldGroups(groups.value, codes.value))
 const picked = computed(() => pickSelectedGroups(groups.value, props.portfolio.keywords))
 const rows = computed(() => mode.value === 'held'
-  ? held.value.map((x) => ({ group: x.group, mine: x.held }))
-  : picked.value.map((group) => ({ group, mine: [] as { code: string; changePct: number | null }[] })))
+  ? held.value.map((x) => x.group)
+  : picked.value)
 const shown = computed(() => (expanded.value ? rows.value : rows.value.slice(0, LIMIT)))
 const choices = computed(() => [...groups.value].sort((a, b) => Number(b.kind === 'theme') - Number(a.kind === 'theme')))
 const asOf = computed(() => asOfLabel(data.value?.asOf ?? null))
@@ -56,13 +55,6 @@ async function load(fresh = false) {
     data.value = await marketClient.groups(fresh)
   } catch {
     failed.value = true
-  }
-  const missing = codes.value.filter((c) => !names.value[c])
-  if (missing.length) {
-    try {
-      const found = await getStocks(missing)
-      names.value = { ...names.value, ...Object.fromEntries(found.map((s) => [s.code, s.name])) }
-    } catch { /* 이름을 확인할 수 없으면 미확인 상태를 표시한다. */ }
   }
 }
 
@@ -125,7 +117,7 @@ onMounted(() => { void load() })
       <p v-else-if="mode === 'picked' && !rows.length && !editing" class="note">고른 테마가 없습니다.</p>
 
       <ul v-if="rows.length" class="rows">
-        <li v-for="{ group, mine } in shown" :key="group.key" class="row">
+        <li v-for="group in shown" :key="group.key" class="row">
           <div class="top">
             <span class="kind" :data-kind="group.kind">{{ group.kind === 'theme' ? '테마' : '업종' }}</span>
             <h3>{{ group.name }}</h3>
@@ -146,18 +138,14 @@ onMounted(() => { void load() })
             <span>시장 대비 {{ formatPct(group.relPct).replace('%', '%p') }}</span>
             <span>5분 {{ formatPct(group.avg5mPct).replace('%', '%p') }}</span>
           </p>
-          <p v-if="mine.length" class="mine">
-            <span class="lead">내 종목</span>
-            <span v-for="m in mine" :key="m.code" class="stock">
-              <span :title="m.code">{{ stockDisplayName(m.code, names[m.code]) }}</span>
-              <ChangePct v-if="m.changePct !== null" :value="m.changePct" />
-            </span>
-          </p>
+          <div v-if="mode === 'held'" class="investor-flow" aria-label="개인 기관 외국인 당일 순매수">
+            <p class="flow-label">당일 순매수 <span>· 억원</span><span v-if="group.investorFlow?.status === 'available' && group.investorFlow.provisional"> · 잠정</span></p>
+            <div class="flow-values"><div v-for="flow in investorFlowRows(group.investorFlow)" :key="flow.label" class="flow-value"><span>{{ flow.label }}</span><strong :class="flow.direction"><span v-if="flow.direction === 'up' || flow.direction === 'down'" aria-hidden="true">{{ flow.direction === 'up' ? '↑' : '↓' }}</span>{{ flow.value }}</strong></div></div>
+          </div>
           <p v-else-if="leaderOf(group)" class="mine">
             <span class="lead">{{ group.avgPct >= 0 ? '상승 1위' : '하락 1위' }}</span>
             <span class="stock">{{ stockDisplayName(leaderOf(group)!.code, leaderOf(group)!.name) }} <ChangePct :value="leaderOf(group)!.changePct" /></span>
           </p>
-          <p v-if="group.live < group.members" class="live">구성 {{ group.members }}종목 중 {{ group.live }}종목 체결 기준</p>
         </li>
       </ul>
 
@@ -190,6 +178,16 @@ onMounted(() => { void load() })
 </template>
 
 <style scoped>
+.investor-flow { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.flow-label { margin: 0 0 7px; font-size: 10px; font-weight: 650; color: var(--muted); }
+.flow-label span { font-weight: 450; }
+.flow-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.flow-value { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.flow-value > span { font-size: 10px; color: var(--muted); }
+.flow-value strong { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.flow-value strong > span { margin-right: 2px; font-size: 11px; }
+.flow-value .up { color: var(--up); }.flow-value .down { color: var(--down); }
+.flow-value .flat { color: var(--text); }.flow-value .unknown { color: var(--muted); font-size: 12px; font-weight: 500; }
 .card {
   padding: 16px 16px 8px;
   border-radius: 18px;
