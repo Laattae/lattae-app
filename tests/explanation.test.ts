@@ -34,6 +34,18 @@ describe('live move explanation', () => {
     assert.equal(toMoveView(alertMove({ causeSummary: '' }), null).summary, null)
     assert.equal(toMoveView(alertMove({ price: null }), null).close, null)
   })
+
+  it('shows sector-flow evidence (MARKET) with its role and label', () => {
+    const view = toMoveView(alertMove({
+      causeType: 'THEME', causeStatus: 'PARTIAL',
+      evidence: [
+        { docId: 'MARKET-sector:반도체', source: 'MARKET', title: '반도체 업종도 함께 올랐습니다(다른 12종목 중 8종목, 평균 +3.0%).', url: '', publishedAt: '2026-12-21T05:37:00Z', role: 'primary', sourceLabel: '업종 흐름' },
+        { docId: 'DART-9', source: 'DART', title: '임원ㆍ주요주주특정증권등소유상황보고서', url: 'https://dart', role: 'context' },
+      ],
+    }), null)
+    assert.deepEqual(view.sources.map((s) => [s.publisher, s.role]), [['업종 흐름', 'primary'], ['공시', 'context']])
+    assert.equal(view.causeType, 'theme')
+  })
 })
 
 describe('explanation evaluation events', () => {
