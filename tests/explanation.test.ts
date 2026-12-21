@@ -28,6 +28,8 @@ describe('live move explanation', () => {
     assert.equal(view.weight, 25)
     assert.deepEqual(view.sources.map((s) => [s.id, s.role, s.publisher]), [['d1', 'primary', '공시'], ['n1', 'context', '한국경제']])
     assert.equal(view.sources[1]!.reason, '배경')
+    assert.equal(view.sources[0]!.importance, null)   // 서버가 관련도를 주지 않으면 지어내지 않는다
+    assert.equal(view.sources[1]!.importance, 0.2)
   })
   it('shows unconfirmed explanations as unknown cause', () => {
     assert.equal(toMoveView(alertMove({ causeType: 'STOCK', causeStatus: 'UNCONFIRMED' }), null).causeType, 'unknown')
@@ -71,5 +73,19 @@ describe('explanation evaluation events', () => {
     const e = createExplanationEvent(mock, 'impression', 'sess', 0)
     assert.deepEqual([e.provenance, e.explanationRunId, e.explainVersion, e.generator], ['mock', null, null, null])
     assert.equal(createExplanationEvent(mock, 'feedback', 'sess', 1).value, 'none')
+  })
+})
+
+describe('evidence shown on the move detail', async () => {
+  const { causalSources, relevancePct } = await import('../src/lib/sources.ts')
+  const src = (id: string, role: 'primary' | 'supporting' | 'context', importance: number | null) =>
+    ({ id, title: id, publisher: '', publishedAt: '', url: '', role, importance })
+  it('drops background (context) items and orders by role then relevance', () => {
+    const out = causalSources([src('c', 'context', 0.9), src('s1', 'supporting', 0.35), src('p', 'primary', 0.45), src('s2', 'supporting', 0.6)])
+    assert.deepEqual(out.map((s) => s.id), ['p', 's2', 's1'])
+  })
+  it('shows relevance as a 0-100 percentage only when the server gave one', () => {
+    assert.equal(relevancePct(src('a', 'primary', 0.853)), 85)
+    assert.equal(relevancePct(src('b', 'primary', null)), null)
   })
 })

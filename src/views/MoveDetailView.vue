@@ -11,7 +11,7 @@ import ConnectionMap from '@/components/ConnectionMap.vue'
 import Disclaimer from '@/components/Disclaimer.vue'
 import Icon from '@/components/Icon.vue'
 import { STAGE_LABEL, UNKNOWN_LINE, formatPrice, formatWhen, stageOf } from '@/lib/format'
-import { ROLE_LABEL, byImportance } from '@/lib/sources'
+import { ROLE_LABEL, causalSources, relevancePct } from '@/lib/sources'
 import type { MoveView } from '@/types'
 
 const route = useRoute()
@@ -23,7 +23,7 @@ const failed = ref(false)
 const vote = ref<'up' | 'down' | null>(null)
 
 const moveId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''))
-const sources = computed(() => byImportance(move.value?.sources ?? []))
+const sources = computed(() => causalSources(move.value?.sources ?? []))
 // 원인 단계(ADR 0044). 상세는 '왜 이 추론인가'를 보여 주고, 최근접 추론이 최종이 아닌 이유는 마지막 한 줄로만 가볍게 둔다
 const stage = computed(() => (move.value ? stageOf(move.value) : 'nearest'))
 const isFinalNote = (line: string | undefined) => !!line && line.includes('최종 추론')
@@ -105,11 +105,14 @@ watch(moveId, load, { immediate: true })
       </section>
 
       <section>
-        <h3>근거 <small class="note">중요한 순서</small></h3>
-        <p v-if="!sources.length" class="note">표시할 공시·뉴스가 없습니다.</p>
+        <h3>근거 <small class="note">관련도 순서</small></h3>
+        <p v-if="!sources.length" class="note">이 추론에 쓴 공시·뉴스는 없고, 위 가격 흐름으로 추론했습니다.</p>
         <ol v-else class="sources">
           <li v-for="source in sources" :key="source.id" :data-role="source.role">
-            <span class="role">{{ ROLE_LABEL[source.role] }}</span>
+            <span class="role">
+              {{ ROLE_LABEL[source.role] }}
+              <span v-if="relevancePct(source) !== null" class="relevance">관련도 {{ relevancePct(source) }}%</span>
+            </span>
             <a v-if="source.url" :href="source.url" target="_blank" rel="noopener noreferrer" @click="openEvidence(source.id)">
               {{ source.title }}
               <span class="sr-only">(새 탭)</span>
@@ -160,6 +163,7 @@ h3 small { display: inline; margin-left: 6px; font-size: 12px; font-weight: 500;
 .sources a { text-decoration: underline; text-underline-offset: 2px; }
 .role { font-size: 12px; font-weight: 700; color: var(--muted); }
 .reason { font-size: 14px; }
+.relevance { margin-left: 6px; font-variant-numeric: tabular-nums; color: var(--accent); }
 .sample { margin: 0 0 6px; }
 .rate-buttons { display: flex; gap: 8px; }
 .rate-buttons button { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: transparent; font: inherit; cursor: pointer; }

@@ -46,7 +46,7 @@ export function toMoveView(m: AlertMove, weight: number | null): MoveView {
     url: e.url,
     // 실시간 설명의 근거는 역할 · 중요도가 없다. 순서대로 첫 근거를 원인 근거로, 나머지를 뒷받침으로 둔다.
     role: ROLES.includes(e.role as SourceRole) ? (e.role as SourceRole) : i === 0 ? 'primary' : 'supporting',
-    importance: typeof e.importance === 'number' ? e.importance : Math.max(0, 1 - i * 0.1),
+    importance: typeof e.importance === 'number' ? e.importance : null,
     ...(e.reason ? { reason: e.reason } : {}),
   }))
   // 근거를 확인하지 못한 설명(UNCONFIRMED)은 원인 유형이 있어도 '원인 미확인'으로 보여 준다.
