@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import TabBar from './components/TabBar.vue';
+import InstallGuide from './components/InstallGuide.vue';
 import { feedSyncNotice } from './api/feed-events';
 import { recommendationSyncNotice } from './api/recommendation-events';
 import { explanationSyncNotice } from './api/explanation-events';
@@ -142,6 +143,10 @@ const __VLS_template = () => {
     }
     // @ts-ignore
     [framed,];
+    const __VLS_28 = InstallGuide;
+    // @ts-ignore
+    const __VLS_29 = __VLS_asFunctionalComponent1(__VLS_28, new {}({}));
+    const __VLS_30 = __VLS_29({}, ...__VLS_functionalComponentArgsRest(__VLS_29));
     return {};
 };
 void [__VLS_template];

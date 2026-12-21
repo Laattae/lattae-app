@@ -56,6 +56,7 @@ export function toMoveView(m: AlertMove, weight: number | null): MoveView {
     scope: scope === 'market' || scope === 'theme' || scope === 'stock' ? (scope as MoveScope) : null,
     causeType, summary: m.causeSummary || null, details: m.causeDetails ?? [], sources, relatedCodes: [],
     asOfLabel: `${m.tradingDate} 기준`, weight, related: [], vote: null,
+    stage: m.causeStatus === 'CONFIRMED' ? 'final' : 'nearest',
     provenance: 'live', explanationRunId: m.explanationRunId, explainVersion: m.explainVersion, generator: m.generator || null,
   }
 }

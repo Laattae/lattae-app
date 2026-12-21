@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import CauseBadge from './CauseBadge.vue'
 import ChangePct from './ChangePct.vue'
-import { UNKNOWN_LINE } from '@/lib/format'
+import { UNKNOWN_LINE, stageOf } from '@/lib/format'
 import type { MoveView } from '@/types'
 
 defineProps<{
@@ -25,7 +25,7 @@ defineProps<{
           <span>{{ move.sources.length ? `근거 ${move.sources.length}건` : '근거 없음' }}</span>
         </p>
       </div>
-      <CauseBadge :cause="move.causeType" :scope="move.scope" />
+      <CauseBadge :cause="move.causeType" :scope="move.scope" :stage="stageOf(move)" />
     </div>
     <ChangePct :value="move.changePct" size="lg" />
     <p class="summary">{{ move.summary ?? UNKNOWN_LINE }}</p>

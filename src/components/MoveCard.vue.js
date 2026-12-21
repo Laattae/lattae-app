@@ -1,6 +1,6 @@
 import CauseBadge from './CauseBadge.vue';
 import ChangePct from './ChangePct.vue';
-import { UNKNOWN_LINE } from '@/lib/format';
+import { UNKNOWN_LINE, stageOf } from '@/lib/format';
 const { defineProps, } = {};
 const __VLS_props = defineProps();
 const __VLS_ctx = {
@@ -76,10 +76,13 @@ const __VLS_template = () => {
         cause: (__VLS_ctx.move.causeType),
         // @ts-ignore
         scope: (__VLS_ctx.move.scope),
+        // @ts-ignore
+        stage: (__VLS_unwrap(stageOf, {})[0](__VLS_ctx.move)),
     }));
     const __VLS_8 = __VLS_7({
         cause: (__VLS_ctx.move.causeType),
         scope: (__VLS_ctx.move.scope),
+        stage: (__VLS_unwrap(stageOf, {})[0](__VLS_ctx.move)),
     }, ...__VLS_functionalComponentArgsRest(__VLS_7));
     const __VLS_11 = ChangePct;
     // @ts-ignore
@@ -99,7 +102,7 @@ const __VLS_template = () => {
     /** @type {__VLS_StyleScopedClasses['summary']} */ ;
     (__VLS_ctx.move.summary ?? __VLS_unwrap(UNKNOWN_LINE, {})[0]);
     // @ts-ignore
-    [move, move, move, move, move, move, move, move, move, move, move, move, UNKNOWN_LINE,];
+    [move, move, move, move, move, move, move, move, move, move, move, move, move, stageOf, UNKNOWN_LINE,];
     return {};
 };
 void [__VLS_template];

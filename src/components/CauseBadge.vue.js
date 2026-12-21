@@ -10,7 +10,12 @@ let __VLS_components;
 let __VLS_intrinsics;
 let __VLS_directives;
 void __VLS_ctx, __VLS_components, __VLS_intrinsics, __VLS_directives;
+void {};
+const __VLS_dotValueBindings = () => ({
+    STAGE_LABEL: {},
+});
 const __VLS_template = () => {
+    const { STAGE_LABEL } = __VLS_dotValueBindings();
     void {};
     /** @type {__VLS_StyleScopedClasses['scope']} */ ;
     /** @type {__VLS_StyleScopedClasses['scope']} */ ;
@@ -18,14 +23,16 @@ const __VLS_template = () => {
         ...{ class: "badges" },
     });
     /** @type {__VLS_StyleScopedClasses['badges']} */ ;
-    if (__VLS_ctx.cause === 'unknown') {
-        __VLS_asFunctionalElement1(__VLS_intrinsics.span, __VLS_intrinsics.span)({
-            ...{ class: "badge quiet" },
-        });
-        /** @type {__VLS_StyleScopedClasses['badge']} */ ;
-        /** @type {__VLS_StyleScopedClasses['quiet']} */ ;
-    }
-    else {
+    __VLS_asFunctionalElement1(__VLS_intrinsics.span, __VLS_intrinsics.span)({
+        ...{ class: "badge stage" },
+        ...{ class: ({ quiet: __VLS_ctx.stage === 'nearest' }) },
+        'data-stage': (__VLS_ctx.stage),
+    });
+    /** @type {__VLS_StyleScopedClasses['badge']} */ ;
+    /** @type {__VLS_StyleScopedClasses['stage']} */ ;
+    /** @type {__VLS_StyleScopedClasses['quiet']} */ ;
+    (STAGE_LABEL.value[__VLS_ctx.stage]);
+    if (__VLS_ctx.cause !== 'unknown') {
         if (__VLS_ctx.scope) {
             __VLS_asFunctionalElement1(__VLS_intrinsics.span, __VLS_intrinsics.span)({
                 ...{ class: "badge scope" },
@@ -44,7 +51,7 @@ const __VLS_template = () => {
         }
     }
     // @ts-ignore
-    [cause, cause, scope, scope, scope, scope, scope, scopeLabel, causeLabel,];
+    [stage, stage, stage, STAGE_LABEL, cause, cause, scope, scope, scope, scope, scope, scopeLabel, causeLabel,];
     return {};
 };
 void [__VLS_template];

@@ -33,7 +33,7 @@ export function causeLabel(cause) {
         theme: '테마',
         market: '시장 전체',
         stock: '종목 고유',
-        unknown: '원인 미확인',
+        unknown: '최근접 추론',
     };
     return labels[cause];
 }
@@ -55,4 +55,10 @@ export function formatWhen(iso) {
         timeZone: 'Asia/Seoul',
     }).format(new Date(iso));
 }
-export const UNKNOWN_LINE = '확인된 공시·뉴스 없음 · 원인 미확인';
+// 설명이 아직 도착하지 않았을 때만 보인다(서버는 급변마다 최근접 추론을 만든다, ADR 0044)
+export const UNKNOWN_LINE = '시장 · 업종 흐름과 관련 자료로 이유를 추론하고 있습니다.';
+export const STAGE_LABEL = { nearest: '최근접 추론', final: '최종 추론' };
+/** 설명의 단계. 서버가 준 값이 없으면(예전 기록) 원인 유형으로 정한다. */
+export function stageOf(move) {
+    return move.stage ?? (move.causeType === 'unknown' ? 'nearest' : 'final');
+}

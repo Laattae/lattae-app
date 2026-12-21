@@ -6,6 +6,7 @@ import BrewStatus from '@/components/BrewStatus.vue'
 import PullIndicator from '@/components/PullIndicator.vue'
 import ThemeStatus from '@/components/ThemeStatus.vue'
 import { usePullToRefresh } from '@/lib/use-pull-refresh'
+import { STAGE_LABEL, stageOf } from '@/lib/format'
 import type { AlertItem, MoveView, Portfolio } from '@/types'
 
 interface Notice {
@@ -43,16 +44,10 @@ function clock(iso: string) {
   }).format(new Date(iso))
 }
 
+// 원인 단계 칩(ADR 0044): 최근접 추론(바로 내놓은 가장 가까운 이유) → 최종 추론(직접 자료로 확인)
 function chipOf(move: MoveView, alert: AlertItem): Pick<Notice, 'chip' | 'tone'> {
-  if (alert.status === 'unknown' || move.causeType === 'unknown') {
-    return { chip: '확인 중', tone: 'pending' }
-  }
-  if (move.causeType === 'theme' || move.causeType === 'market') {
-    if (move.changePct > 0) return { chip: '상승', tone: 'up' }
-    if (move.changePct < 0) return { chip: '하락', tone: 'down' }
-    return { chip: '보합', tone: 'confirmed' }
-  }
-  return { chip: '원인 확인', tone: 'confirmed' }
+  const final = alert.status === 'confirmed' && stageOf(move) === 'final'
+  return final ? { chip: STAGE_LABEL.final, tone: 'confirmed' } : { chip: STAGE_LABEL.nearest, tone: 'pending' }
 }
 
 function toNotice(alert: AlertItem, move: MoveView): Notice {
@@ -144,11 +139,11 @@ onMounted(load)
             <dd class="num up">{{ sharp }}</dd>
           </div>
           <div>
-            <dt>원인 확인</dt>
+            <dt>최종 추론</dt>
             <dd class="num down">{{ confirmed }}</dd>
           </div>
           <div>
-            <dt>확인 중</dt>
+            <dt>최근접 추론</dt>
             <dd class="num pending">{{ pending }}</dd>
           </div>
         </dl>
@@ -180,7 +175,7 @@ onMounted(load)
             </h3>
             <span class="chip" :data-tone="notice.tone">{{ notice.chip }}</span>
             <span class="time">
-              <template v-if="notice.earlier">{{ notice.earlier }} 원인 미확인 · </template>
+              <template v-if="notice.earlier">{{ notice.earlier }} 최근접 추론 · </template>
               <time>{{ notice.time }}</time>
             </span>
           </div>

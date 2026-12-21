@@ -92,7 +92,11 @@ export interface MoveView extends Move {
   explanationRunId?: string | null
   explainVersion?: number
   generator?: string | null
+  /** 원인 단계(ADR 0044). 직접 자료로 확인된 설명(CONFIRMED)만 최종 추론, 나머지는 최근접 추론. 없으면 원인 유형으로 정한다. */
+  stage?: InferenceStage
 }
+
+export type InferenceStage = 'nearest' | 'final'
 
 export interface Tile {
   code: string

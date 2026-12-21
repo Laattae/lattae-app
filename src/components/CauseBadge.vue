@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import { causeLabel, scopeLabel } from '@/lib/format'
-import type { CauseType, MoveScope } from '@/types'
+import { STAGE_LABEL, causeLabel, scopeLabel } from '@/lib/format'
+import type { CauseType, InferenceStage, MoveScope } from '@/types'
 
 defineProps<{
   cause: CauseType
   scope: MoveScope | null
+  stage: InferenceStage
 }>()
 </script>
 
 <template>
   <p class="badges">
-    <span v-if="cause === 'unknown'" class="badge quiet">원인 미확인</span>
-    <template v-else>
+    <span class="badge stage" :class="{ quiet: stage === 'nearest' }" :data-stage="stage">{{ STAGE_LABEL[stage] }}</span>
+    <template v-if="cause !== 'unknown'">
       <span v-if="scope" class="badge scope" :data-scope="scope">{{ scopeLabel(scope) }}</span>
       <span v-if="scope !== 'market' && scope !== 'theme'" class="badge">{{ causeLabel(cause) }}</span>
     </template>

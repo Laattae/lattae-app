@@ -3,11 +3,14 @@ import App from './App.vue';
 import { router } from './router';
 import { getAlertTargets, getPortfolio } from './api/lattae';
 import { resumePush } from './lib/push';
+import { captureInstallPrompt } from './lib/install';
 import { startFeedEventSync } from './api/feed-events';
 import { startRecommendationSync } from './api/recommendation-events';
 import { startExplanationSync } from './api/explanation-events';
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './assets/main.css';
+// 설치 창 이벤트(beforeinstallprompt)는 페이지가 뜰 때 한 번 온다. 화면보다 먼저 받아 둔다
+captureInstallPrompt();
 createApp(App).use(router).mount('#app');
 startFeedEventSync();
 startRecommendationSync();
