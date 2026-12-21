@@ -4,6 +4,7 @@ import { getStocks, savePortfolio } from '@/api/lattae'
 import { marketClient } from '@/api/market'
 import ChangePct from '@/components/ChangePct.vue'
 import { formatPct } from '@/lib/format'
+import { stockDisplayName } from '@/lib/stock-name'
 import {
   asOfLabel, breadth, groupsForKeyword, pickHeldGroups, pickSelectedGroups, toggleGroupKeyword, trendLabel,
   type MarketGroup, type MarketGroups,
@@ -61,7 +62,7 @@ async function load(fresh = false) {
     try {
       const found = await getStocks(missing)
       names.value = { ...names.value, ...Object.fromEntries(found.map((s) => [s.code, s.name])) }
-    } catch { /* 이름이 없으면 코드로 보인다 */ }
+    } catch { /* 이름을 확인할 수 없으면 미확인 상태를 표시한다. */ }
   }
 }
 
@@ -148,13 +149,13 @@ onMounted(() => { void load() })
           <p v-if="mine.length" class="mine">
             <span class="lead">내 종목</span>
             <span v-for="m in mine" :key="m.code" class="stock">
-              {{ names[m.code] ?? m.code }}
+              <span :title="m.code">{{ stockDisplayName(m.code, names[m.code]) }}</span>
               <ChangePct v-if="m.changePct !== null" :value="m.changePct" />
             </span>
           </p>
           <p v-else-if="leaderOf(group)" class="mine">
             <span class="lead">{{ group.avgPct >= 0 ? '상승 1위' : '하락 1위' }}</span>
-            <span class="stock">{{ leaderOf(group)!.name }} <ChangePct :value="leaderOf(group)!.changePct" /></span>
+            <span class="stock">{{ stockDisplayName(leaderOf(group)!.code, leaderOf(group)!.name) }} <ChangePct :value="leaderOf(group)!.changePct" /></span>
           </p>
           <p v-if="group.live < group.members" class="live">구성 {{ group.members }}종목 중 {{ group.live }}종목 체결 기준</p>
         </li>

@@ -8,6 +8,7 @@ import { offerGuide } from '@/lib/install'
 import { buildPortfolio, needsHomeScreen, POPULAR_CODES, submitLabel, togglePick, type Pick } from '@/lib/onboarding'
 import { resumePush } from '@/lib/push'
 import type { Portfolio, Stock } from '@/types'
+import { stockDisplayName } from '@/lib/stock-name'
 
 // 회원가입 직후 화면: 지켜볼 종목을 고른다. 비중 · 키워드는 묻지 않는다(종목 연결 · 홈 관심 테마에서 고친다)
 const router = useRouter()
@@ -73,7 +74,7 @@ onMounted(async () => {
     if (!mine) return
     existing.value = mine
     const names = new Map((await getStocks(mine.holdings.map((h) => h.code))).map((s) => [s.code, s]))
-    picks.value = mine.holdings.map((h) => ({ code: h.code, name: names.get(h.code)?.name ?? h.code,
+    picks.value = mine.holdings.map((h) => ({ code: h.code, name: stockDisplayName(h.code, names.get(h.code)?.name),
       alertMonitored: names.get(h.code)?.alertMonitored }))
   } catch {
     error.value = '저장된 종목을 불러오지 못했습니다.'

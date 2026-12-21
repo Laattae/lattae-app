@@ -7,6 +7,7 @@ import BrewStatus from '@/components/BrewStatus.vue'
 import ConnectionMap from '@/components/ConnectionMap.vue'
 import Icon from '@/components/Icon.vue'
 import { DEFAULT_ALERT_PCT, type Stock } from '@/types'
+import { stockDisplayName } from '@/lib/stock-name'
 
 interface DraftHolding {
   code: string
@@ -47,7 +48,7 @@ async function load() {
     notificationsEnabled.value = portfolio.notificationsEnabled
     keywords.value = [...portfolio.keywords]
     const names = new Map((await getStocks(portfolio.holdings.map((holding) => holding.code))).map((stock) => [stock.code, stock.name]))
-    holdings.value = portfolio.holdings.map(holding => ({ ...holding, name: names.get(holding.code) ?? holding.code }))
+    holdings.value = portfolio.holdings.map(holding => ({ ...holding, name: stockDisplayName(holding.code, names.get(holding.code)) }))
   } catch {
     failed.value = true
   } finally {
