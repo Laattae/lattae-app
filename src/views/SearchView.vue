@@ -4,15 +4,14 @@ import { discoverFeedWithContext, getFeedContext, recordRecommendation } from '@
 import type { RankingContext } from '@/feed/session'
 import { feedAccountEpoch } from '@/api/feed-events'
 import BrewMark from '@/components/BrewMark.vue'
-import BrewStatus from '@/components/BrewStatus.vue'
 import Icon from '@/components/Icon.vue'
 import FeedThumbnail from '@/components/FeedThumbnail.vue'
 import PullIndicator from '@/components/PullIndicator.vue'
 import { usePullToRefresh } from '@/lib/use-pull-refresh'
 import { selectPreview } from '@/feed/preview'
+import { gridCache, type ExploreItem, type GridState } from '@/feed/search-grid-cache'
 import type { FeedAction, FeedVideo, RankedVideo } from '@/feed/types'
 
-interface ExploreItem { key: string; name: string; video: FeedVideo; row: RankedVideo; to: string; search: string }
 const PAGE_SIZE = 12
 const query = ref(''), ready = ref(false), failed = ref(false), count = ref(PAGE_SIZE)
 const warnings = ref<string[]>([])
@@ -100,9 +99,16 @@ function visibility() {
 // 당겨서 새로고침: 피드 목록을 다시 받는다
 const { distance, refreshing } = usePullToRefresh(scroller, () => load(true))
 
-/** quiet: 당겨서 새로고침. 지금 목록을 둔 채로 다시 받는다(로딩 화면으로 바꾸지 않는다). */
+/** 캐시된 결과를 화면에 놓는다(다시 받지 않는다). */
+function apply(state: GridState) {
+  recorder = state.context.history; gridContext = state.context; gridRanking = state.ranking
+  warnings.value = state.warnings; all.value = state.items
+  slates.clear(); state.slates.forEach((row, id) => slates.set(id, row))
+}
+
+/** quiet: 당겨서 새로고침 · 캐시가 오래됐을 때. 지금 목록을 둔 채로 다시 받는다(로딩 화면으로 바꾸지 않는다). */
 async function load(quiet = false) {
-  const current = ++generation
+  const current = ++generation, epoch = feedAccountEpoch.value
   recorder = undefined; gridContext = undefined; gridRanking = undefined; previewId.value = null; observationGeneration++
   if (!quiet) ready.value = false
   failed.value = false
@@ -123,8 +129,22 @@ async function load(quiet = false) {
           ...video.stockTags.map((tag) => tag.label), ...companies.flatMap((stock) => [stock.code, stock.name, ...stock.aliases])].join(' ')),
       }
     })
+    gridCache.save(epoch, { context, ranking, items: all.value, warnings: warnings.value, slates }, count.value)
   } catch { if (current === generation) failed.value = true }
   finally { if (current === generation) { ready.value = true; await nextTick(); observe() } }
+}
+
+/** 들어올 때: 같은 계정으로 받아 둔 결과가 있으면 바로 보이고, 오래됐으면 보인 채로 다시 받는다. */
+async function enter() {
+  const cached = gridCache.read(feedAccountEpoch.value)
+  if (!cached) return load()
+  apply(cached.snapshot.value)
+  count.value = cached.snapshot.count
+  ready.value = true
+  await nextTick()
+  if (scroller.value) scroller.value.scrollTop = cached.snapshot.scrollTop
+  void observe()
+  if (cached.stale) void load(true)
 }
 
 watch(query, async () => { previewId.value = null; count.value = PAGE_SIZE; slates.clear(); impressions.clear(); observationGeneration++; await nextTick(); scroller.value?.scrollTo({ top: 0 }); void observe() })
@@ -132,11 +152,12 @@ watch(feedAccountEpoch, () => { void load() })
 onMounted(() => {
   motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   motion.addEventListener('change', schedulePreview)
-  void load()
+  void enter()
   window.addEventListener('resize', schedulePreview)
   document.addEventListener('visibilitychange', visibility)
 })
 onBeforeUnmount(() => {
+  gridCache.remember(feedAccountEpoch.value, count.value, scroller.value?.scrollTop ?? 0)
   generation++; observationGeneration++; observer?.disconnect(); cancelAnimationFrame(frame)
   motion?.removeEventListener('change', schedulePreview)
   window.removeEventListener('resize', schedulePreview)
@@ -155,7 +176,9 @@ onBeforeUnmount(() => {
     </header>
     <PullIndicator :distance="distance" :refreshing="refreshing" />
     <p v-for="warning in warnings" :key="warning" class="note" role="status">{{ warning }}</p>
-    <BrewStatus v-if="!ready" kind="roast" />
+    <div v-if="!ready" class="grid skeleton" role="status" aria-busy="true" aria-label="뉴스를 불러오는 중">
+      <span v-for="n in 12" :key="n" class="bone" :style="{ '--i': n }"></span>
+    </div>
     <div v-else-if="failed" class="empty" role="alert">
       <p class="note">뉴스를 불러오지 못했습니다.</p>
       <button type="button" class="text-btn" @click="load()">다시 시도</button>
@@ -235,6 +258,14 @@ onBeforeUnmount(() => {
   scroll-margin-top: var(--header-h);
 }
 .sentinel { height: 1px; }
+/* 불러오는 동안 실제 그리드와 같은 칸(3열)을 비워 둔다 */
+.skeleton .bone {
+  background: linear-gradient(100deg, var(--canvas) 30%, var(--bg-raised) 50%, var(--canvas) 70%) 0 0 / 300% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  animation-delay: calc(var(--i) * 40ms);
+}
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton .bone { animation: none; } }
 .grid {
   --peek: 0.22;
   display: grid;
