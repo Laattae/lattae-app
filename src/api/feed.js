@@ -1,0 +1,82 @@
+import { getPortfolio, getSession } from '@/api/lattae';
+import { getFeedRecorder } from '@/api/feed-events';
+import { queueRecommendationRun } from '@/api/recommendation-events';
+import { createRecommendationRun } from '@/feed/evaluation';
+import { createServerRanker, deviceRanker, MAX_SERVER_LIMIT } from '@/feed/ranker';
+import { googleIdToken } from '@/lib/auth';
+import { createFeedCatalogClient } from './catalog-client';
+import { youtubeThumbnailProxyUrl } from '@/feed/media';
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
+const catalogClient = createFeedCatalogClient({ catalogUrl: import.meta.env.VITE_FEED_CATALOG_URL || '/feed-media/catalog.json',
+    apiBaseUrl, fetcher: (url, init) => fetch(url, init) });
+/** 피드 순위는 lattae-recommend가 낸다(lattae-api 경유). API가 없거나 실패하면 같은 알고리즘을 기기에서 계산한다. */
+const feedRanker = apiBaseUrl ? createServerRanker(async (body) => {
+    const token = await googleIdToken();
+    if (!token)
+        throw new Error('로그인이 필요합니다');
+    const response = await fetch(`${apiBaseUrl}/api/me/feed/ranking`, {
+        method: 'POST', signal: AbortSignal.timeout(5000),
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    if (!response.ok)
+        throw new Error(`Feed ranking ${response.status}`);
+    return response.json();
+}, (error) => console.warn('추천 서비스 대신 기기에서 순위를 계산합니다', error)) : deviceRanker;
+export async function getFeedCatalog() {
+    return catalogClient.getCatalog();
+}
+export async function getFeedContext() {
+    const [original, portfolio, provider, hidden] = await Promise.all([getFeedCatalog(), getPortfolio().catch(() => null), getSession(), catalogClient.getVisibility()]);
+    const catalog = { ...original, items: original.items.filter(video => !hidden.has(video.id)) };
+    const history = await getFeedRecorder(catalog.items, provider);
+    return { catalog, preferences: portfolio ?? { holdings: [], keywords: [] }, history, rank: feedRanker, hiddenFeedIds: [...hidden] };
+}
+export function feedVideoUrl(video) {
+    if (video.provider === 'youtube' || !video.mediaPath)
+        return undefined;
+    const base = (import.meta.env.VITE_FEED_MEDIA_BASE_URL || '/feed-media').replace(/\/$/, '');
+    return `${base}/${encodeURIComponent(video.mediaPath)}`;
+}
+export function feedPosterUrl(video) {
+    // API가 있으면 서버가 대신 전달하는 썸네일을 쓴다. 없으면 원본 주소(YouTube 연결 허용 뒤에만 표시)
+    if (video.provider === 'youtube')
+        return youtubeThumbnailProxyUrl(apiBaseUrl, video.youtubeVideoId) ?? video.thumbnailUrl;
+    if (!video.posterPath)
+        return undefined;
+    const base = (import.meta.env.VITE_FEED_POSTER_BASE_URL || '/feed-media').replace(/\/$/, '');
+    return `${base}/${video.posterPath.split('/').map(encodeURIComponent).join('/')}`;
+}
+export async function discoverFeed(query = '', existing) {
+    return (await discoverFeedWithContext(query, existing)).rows;
+}
+/** 검색 화면 순위와, 그 순위를 계산할 때 쓴 입력(이력 스냅샷). 이후 페이지의 추천 실행 기록도 같은 입력을 쓴다. */
+export async function discoverFeedWithContext(query = '', existing) {
+    const context = existing ?? await getFeedContext();
+    const needle = query.normalize('NFKC').toLowerCase().replace(/\s/g, '');
+    const items = context.catalog.items.filter((video) => {
+        if (!needle)
+            return true;
+        const companies = context.catalog.stocks.filter((stock) => video.stockCodes.includes(stock.code));
+        return [video.title, video.summary, ...video.newsTags.map((tag) => tag.label), ...video.stockTags.map((tag) => tag.label),
+            ...companies.flatMap((stock) => [stock.code, stock.name, ...stock.aliases])].some((text) => text.normalize('NFKC').toLowerCase().replace(/\s/g, '').includes(needle));
+    });
+    // Use full history even when a search narrows the candidates; otherwise reactions
+    // to a different article about the same theme would disappear from the profile.
+    const history = structuredClone(context.history.read());
+    const { rows: ranked, algorithmVersion } = await context.rank({ items: context.catalog.items, stocks: context.catalog.stocks,
+        preferences: context.preferences, history, exclude: new Set(), limit: Math.min(context.catalog.items.length, MAX_SERVER_LIMIT),
+        offset: 0, recent: [], hiddenFeedIds: context.hiddenFeedIds });
+    const matches = new Set(items.map((video) => video.id));
+    return { rows: ranked.filter((row) => matches.has(row.video.id)), ranking: { history, excludedArticleIds: [], recentFeedIds: [], rankingOffset: 0, algorithmVersion } };
+}
+/**
+ * 추천 결과를 평가용 실행(run)으로 기록하고 각 행에 recommendationId · position을 붙인다.
+ * ranking에는 이 행들을 계산할 때 실제로 쓴 입력(이력 · 제외 기사 · 최근 2개 · offset · 고정 항목)을 넘긴다.
+ */
+export async function recordRecommendation(context, rows, source, trigger, query, ranking) {
+    if (!rows.length)
+        return [];
+    const run = await createRecommendationRun({ catalog: context.catalog, preferences: context.preferences, rows, source, trigger, sessionId: context.history.sessionId, query, ...ranking });
+    queueRecommendationRun(context.history.account, context.history.uid, run);
+    return rows.map((row, position) => ({ ...row, recommendationId: run.eventId, position }));
+}

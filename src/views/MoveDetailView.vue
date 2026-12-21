@@ -95,10 +95,11 @@ watch(moveId, load, { immediate: true })
         <ol v-else class="sources">
           <li v-for="source in sources" :key="source.id" :data-role="source.role">
             <span class="role">{{ ROLE_LABEL[source.role] }}</span>
-            <a :href="source.url" target="_blank" rel="noopener noreferrer" @click="openEvidence(source.id)">
+            <a v-if="source.url" :href="source.url" target="_blank" rel="noopener noreferrer" @click="openEvidence(source.id)">
               {{ source.title }}
               <span class="sr-only">(새 탭)</span>
             </a>
+            <span v-else class="title">{{ source.title }}</span>
             <p v-if="source.reason" class="reason">{{ source.reason }}</p>
             <p class="note">{{ source.publisher }} · {{ formatWhen(source.publishedAt) }}</p>
           </li>

@@ -1,0 +1,13 @@
+import { createApplicationApi } from './application';
+import { fetchAlerts, fetchPortfolio, putPortfolio, serverEnabled } from './server';
+import { currentGoogleUser, googleAuthEnabled, signInWithGoogle, signOutGoogle } from '@/lib/auth';
+import { stockClient } from './stocks';
+import { fetchLiveMove } from './alert';
+const storage = {
+    getItem: key => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value),
+    removeItem: key => localStorage.removeItem(key),
+};
+const api = createApplicationApi({ storage, currentUser: currentGoogleUser, googleAuthEnabled,
+    signInGoogle: signInWithGoogle, signOutGoogle: signOutGoogle, serverEnabled, fetchPortfolio, putPortfolio,
+    stocks: stockClient, fetchLiveMove, fetchAlerts: uid => fetchAlerts(30, uid) });
+export const { getSession, getAccount, getLastProvider, signIn, signOut, getPortfolio, savePortfolio, listKeywords, searchStocks, getStocks, getAlertTargets, getMoveDetail, getHomeData, getMoves, getAlerts, getWatchGrid, searchCatalog, getReels, listExplore, listExplorePage, postFeedback, postReelEvent } = api;
