@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { getAccount, getPortfolio, getSession, type AuthProvider } from '@/api/lattae'
 import BrewStatus from '@/components/BrewStatus.vue'
 import { applyUpdate, buildLabel, currentBuild, fetchLatestBuild, type AppBuild } from '@/lib/app-version'
+import { canInstall, isStandalone, openGuide, promptInstall } from '@/lib/install'
 
 const ready = ref(false)
 const failed = ref(false)
@@ -38,6 +39,13 @@ async function load() {
   } finally {
     ready.value = true
   }
+}
+
+// 휴대폰 앱 설치: 안드로이드 크롬 등은 버튼 하나로 설치 창을 띄우고, iPhone은 방법을 안내한다. 앱으로 열었으면 숨긴다
+const installed = isStandalone()
+const installNote = ref('')
+async function install() {
+  installNote.value = (await promptInstall()) ? '설치했습니다. 홈 화면의 라떼에서 알림을 켜 주세요.' : ''
 }
 
 // 앱 버전: 서버의 /version.json과 지금 실행 중인 번들을 비교한다
@@ -106,6 +114,21 @@ onMounted(() => { void load(); void checkVersion() })
           <span class="aside">{{ provider ? providerLabel[provider] : '' }}</span>
           <span class="chevron" aria-hidden="true" />
         </RouterLink>
+      </section>
+
+      <section v-if="!installed" class="card" aria-labelledby="install-title">
+        <h2 id="install-title" class="label">휴대폰 앱</h2>
+        <button v-if="canInstall" type="button" class="row row-btn" @click="install">
+          <span>휴대폰에 앱 설치</span>
+          <span class="aside">홈 화면에 추가</span>
+          <span class="chevron" aria-hidden="true" />
+        </button>
+        <button v-else type="button" class="row row-btn" @click="openGuide">
+          <span>앱으로 설치하는 방법</span>
+          <span class="aside">알림을 받으려면</span>
+          <span class="chevron" aria-hidden="true" />
+        </button>
+        <p v-if="installNote" class="note install-note" role="status">{{ installNote }}</p>
       </section>
 
       <section class="card" aria-labelledby="version-title">
@@ -214,6 +237,19 @@ onMounted(() => { void load(); void checkVersion() })
   min-height: 52px;
   padding: 0 16px;
   text-decoration: none;
+}
+
+.row-btn {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.install-note {
+  padding: 0 16px 12px;
 }
 
 .row + .row {
