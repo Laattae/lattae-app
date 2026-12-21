@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TabBar from './components/TabBar.vue'
+import InstallGuide from './components/InstallGuide.vue'
 import { feedSyncNotice } from './api/feed-events'
 import { recommendationSyncNotice } from './api/recommendation-events'
 import { explanationSyncNotice } from './api/explanation-events'
@@ -63,6 +64,7 @@ router.beforeEach((to, from) => {
     <Transition name="dock">
       <TabBar v-if="framed" />
     </Transition>
+    <InstallGuide />
   </div>
 </template>
 
