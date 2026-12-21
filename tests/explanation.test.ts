@@ -46,6 +46,14 @@ describe('live move explanation', () => {
     assert.deepEqual(view.sources.map((s) => [s.publisher, s.role]), [['업종 흐름', 'primary'], ['공시', 'context']])
     assert.equal(view.causeType, 'theme')
   })
+
+  it('labels the premarket factor card', () => {
+    const view = toMoveView(alertMove({
+      causeType: 'THEME', causeStatus: 'PARTIAL',
+      evidence: [{ docId: 'PREMARKET-2026-12-22-sector:자동차', source: 'PREMARKET', title: '기아 CES 2027 로보틱스 계획 발표 기대', url: '', role: 'supporting', sourceLabel: '장 전 정리' }],
+    }), null)
+    assert.deepEqual(view.sources.map((s) => [s.publisher, s.role]), [['장 전 정리', 'supporting']])
+  })
 })
 
 describe('explanation evaluation events', () => {
