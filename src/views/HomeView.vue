@@ -3,13 +3,15 @@ import { onMounted, ref } from 'vue'
 import { getHomeData } from '@/api/lattae'
 import BrewMark from '@/components/BrewMark.vue'
 import BrewStatus from '@/components/BrewStatus.vue'
-import type { AlertItem, MoveView } from '@/types'
+import PullIndicator from '@/components/PullIndicator.vue'
+import ThemeStatus from '@/components/ThemeStatus.vue'
+import { usePullToRefresh } from '@/lib/use-pull-refresh'
+import type { AlertItem, MoveView, Portfolio } from '@/types'
 
 interface Notice {
   id: string
   name: string
   moveId: string
-  reelId: string
   chip: string
   tone: 'up' | 'down' | 'pending' | 'confirmed'
   time: string
@@ -28,6 +30,9 @@ const refreshed = ref('')
 const notices = ref<Notice[]>([])
 const ready = ref(false)
 const failed = ref(false)
+const portfolio = ref<Portfolio | null>(null)
+const scroller = ref<HTMLElement | null>(null)
+const refreshToken = ref(0)
 
 function clock(iso: string) {
   return new Intl.DateTimeFormat('ko-KR', {
@@ -56,7 +61,6 @@ function toNotice(alert: AlertItem, move: MoveView): Notice {
     id: alert.id,
     name: alert.name,
     moveId: alert.moveId,
-    reelId: move.reelId,
     ...chipOf(move, alert),
     time: clock(alert.updatedAt ?? alert.receivedAt),
     earlier: alert.earlierStatus === 'unknown' ? clock(alert.receivedAt) : null,
@@ -69,14 +73,15 @@ function toNotice(alert: AlertItem, move: MoveView): Notice {
 async function load() {
   failed.value = false
   try {
-    const { portfolio, alerts, moves } = await getHomeData()
-    if (!portfolio) return
+    const { portfolio: mine, alerts, moves } = await getHomeData()
+    portfolio.value = mine
+    if (!mine) return
     const ordered = [...alerts].sort(
       (a, b) => Date.parse(b.updatedAt ?? b.receivedAt) - Date.parse(a.updatedAt ?? a.receivedAt),
     )
     const details = new Map(moves.map(move => [move.id, move]))
-    held.value = portfolio.holdings.length
-    keywords.value = portfolio.keywords.length
+    held.value = mine.holdings.length
+    keywords.value = mine.keywords.length
     sharp.value = moves.length
     confirmed.value = alerts.filter((alert) => alert.status === 'confirmed').length
     pending.value = alerts.filter((alert) => alert.status === 'unknown').length
@@ -94,17 +99,29 @@ async function load() {
   }
 }
 
+function saved(next: Portfolio) {
+  portfolio.value = next
+  keywords.value = next.keywords.length
+}
+
+// 당겨서 새로고침: 알림 · 현황과 테마 현황을 함께 다시 읽는다
+const { distance, refreshing } = usePullToRefresh(scroller, async () => {
+  refreshToken.value++
+  await load()
+})
+
 onMounted(load)
 </script>
 
 <template>
-  <div class="view home">
+  <div ref="scroller" class="view home">
     <header class="bar home-bar">
       <div>
         <h1 class="mark">라떼</h1>
         <p class="tagline">Your portfolio, explained.</p>
       </div>
     </header>
+    <PullIndicator :distance="distance" :refreshing="refreshing" />
 
     <BrewStatus v-if="!ready" kind="espresso" />
     <p v-else-if="failed" class="note pad" role="alert">
@@ -142,6 +159,8 @@ onMounted(load)
         </p>
       </section>
 
+      <ThemeStatus v-if="portfolio" :portfolio="portfolio" :refresh-token="refreshToken" @saved="saved" />
+
       <section class="card" aria-labelledby="notice-title">
         <header class="card-head">
           <h2 id="notice-title" class="with-mark">
@@ -173,7 +192,6 @@ onMounted(load)
             <RouterLink class="meta" :to="`/moves/${notice.moveId}`">
               {{ notice.sources ? `근거 ${notice.sources}건` : '근거 없음' }}
             </RouterLink>
-            <RouterLink class="pill" :to="`/reels/${notice.reelId}?kind=reel`">숏폼 보기</RouterLink>
           </div>
         </article>
       </section>
@@ -376,17 +394,5 @@ onMounted(load)
   justify-content: space-between;
   gap: 8px;
   margin-top: 12px;
-}
-
-.pill {
-  min-height: 32px;
-  padding: 0 12px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: #4a2c1d;
-  font-size: 13px;
-  font-weight: 750;
-  line-height: 32px;
-  text-decoration: none;
 }
 </style>
