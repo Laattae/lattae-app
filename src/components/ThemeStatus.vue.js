@@ -3,7 +3,6 @@ import { getStocks, savePortfolio } from '@/api/lattae';
 import { marketClient } from '@/api/market';
 import ChangePct from '@/components/ChangePct.vue';
 import { formatPct } from '@/lib/format';
-import { stockDisplayName } from '@/lib/stock-name';
 import { asOfLabel, breadth, groupsForKeyword, pickHeldGroups, pickSelectedGroups, toggleGroupKeyword, trendLabel, } from '@/lib/theme-status';
 const { defineProps, defineEmits, } = {};
 const MODE_KEY = 'lattae-theme-mode';
@@ -52,7 +51,7 @@ async function load(fresh = false) {
             const found = await getStocks(missing);
             names.value = { ...names.value, ...Object.fromEntries(found.map((s) => [s.code, s.name])) };
         }
-        catch { /* 이름을 확인할 수 없으면 미확인 상태를 표시한다. */ }
+        catch { /* 이름이 없으면 코드로 보인다 */ }
     }
 }
 async function toggle(g) {
@@ -389,10 +388,7 @@ const __VLS_template = () => {
                             ...{ class: "stock" },
                         });
                         /** @type {__VLS_StyleScopedClasses['stock']} */ ;
-                        __VLS_asFunctionalElement1(__VLS_intrinsics.span, __VLS_intrinsics.span)({
-                            title: (m.code),
-                        });
-                        (__VLS_unwrap(stockDisplayName, {})[0](m.code, names.value[m.code]));
+                        (names.value[m.code] ?? m.code);
                         if (m.changePct !== null) {
                             const __VLS_18 = ChangePct;
                             // @ts-ignore
@@ -405,7 +401,7 @@ const __VLS_template = () => {
                             }, ...__VLS_functionalComponentArgsRest(__VLS_19));
                         }
                         // @ts-ignore
-                        [mode, mode, rows, rows, rows, editing, shown, breadth, breadth, breadth, breadth, breadth, breadth, breadth, breadth, breadth, breadth, breadth, breadth, trendLabel, formatPct, formatPct, stockDisplayName, names,];
+                        [mode, mode, rows, rows, rows, editing, shown, breadth, breadth, breadth, breadth, breadth, breadth, breadth, breadth, breadth, breadth, breadth, breadth, trendLabel, formatPct, formatPct, names,];
                     }
                 }
                 else if (leaderOf(group)) {
@@ -422,7 +418,7 @@ const __VLS_template = () => {
                         ...{ class: "stock" },
                     });
                     /** @type {__VLS_StyleScopedClasses['stock']} */ ;
-                    (__VLS_unwrap(stockDisplayName, {})[0](leaderOf(group).code, leaderOf(group).name));
+                    (leaderOf(group).name);
                     const __VLS_23 = ChangePct;
                     // @ts-ignore
                     const __VLS_24 = __VLS_asFunctionalComponent1(__VLS_23, new {}({
@@ -441,8 +437,6 @@ const __VLS_template = () => {
                     (group.members);
                     (group.live);
                 }
-                // @ts-ignore
-                [stockDisplayName,];
             }
         }
         __VLS_asFunctionalElement1(__VLS_intrinsics.div, __VLS_intrinsics.div)({

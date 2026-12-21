@@ -9,7 +9,7 @@ import ChangePct from '@/components/ChangePct.vue';
 import ConnectionMap from '@/components/ConnectionMap.vue';
 import Disclaimer from '@/components/Disclaimer.vue';
 import Icon from '@/components/Icon.vue';
-import { UNKNOWN_LINE, formatPrice, formatWhen, stageOf } from '@/lib/format';
+import { UNKNOWN_LINE, formatPrice, formatWhen } from '@/lib/format';
 import { byImportance } from '@/lib/sources';
 const route = useRoute();
 const router = useRouter();
@@ -19,17 +19,6 @@ const failed = ref(false);
 const vote = ref(null);
 const moveId = computed(() => (typeof route.params.id === 'string' ? route.params.id : ''));
 const sources = computed(() => byImportance(move.value?.sources ?? []));
-// 원인 단계(ADR 0044). 상세는 '왜 이 추론인가'를 보여 주고, 최근접 추론이 최종이 아닌 이유는 마지막 한 줄로만 가볍게 둔다
-const stage = computed(() => (move.value ? stageOf(move.value) : 'nearest'));
-const isFinalNote = (line) => !!line && line.includes('최종 추론');
-const why = computed(() => {
-    const lines = move.value?.details ?? [];
-    return stage.value === 'nearest' && isFinalNote(lines.at(-1)) ? lines.slice(0, -1) : lines;
-});
-const finalNote = computed(() => {
-    const last = move.value?.details.at(-1);
-    return stage.value === 'nearest' && isFinalNote(last) ? last : null;
-});
 async function load() {
     ready.value = false;
     failed.value = false;
@@ -89,24 +78,17 @@ void {};
 void {};
 void {};
 void {};
-void {};
-void {};
-void {};
-void {};
 const __VLS_dotValueBindings = () => ({
     router: {},
     ready: {},
     failed: {},
     move: {},
-    STAGE_LABEL: {},
-    why: {},
-    finalNote: {},
     sources: {},
     ROLE_LABEL: {},
     vote: {},
 });
 const __VLS_template = () => {
-    const { router, ready, failed, move, STAGE_LABEL, why, finalNote, sources, ROLE_LABEL, vote } = __VLS_dotValueBindings();
+    const { router, ready, failed, move, sources, ROLE_LABEL, vote } = __VLS_dotValueBindings();
     void {};
     /** @type {__VLS_StyleScopedClasses['sources']} */ ;
     /** @type {__VLS_StyleScopedClasses['sources']} */ ;
@@ -210,13 +192,10 @@ const __VLS_template = () => {
             cause: (move.value.causeType),
             // @ts-ignore
             scope: (move.value.scope),
-            // @ts-ignore
-            stage: (__VLS_unwrap(stageOf, {})[0](move.value)),
         }));
         const __VLS_17 = __VLS_16({
             cause: (move.value.causeType),
             scope: (move.value.scope),
-            stage: (__VLS_unwrap(stageOf, {})[0](move.value)),
         }, ...__VLS_functionalComponentArgsRest(__VLS_16));
         const __VLS_20 = ChangePct;
         // @ts-ignore
@@ -258,38 +237,25 @@ const __VLS_template = () => {
         }
         __VLS_asFunctionalElement1(__VLS_intrinsics.section, __VLS_intrinsics.section)({});
         __VLS_asFunctionalElement1(__VLS_intrinsics.h3, __VLS_intrinsics.h3)({});
-        (STAGE_LABEL.value[__VLS_unwrap(stage, {})[0]]);
         __VLS_asFunctionalElement1(__VLS_intrinsics.p, __VLS_intrinsics.p)({
             ...{ class: "lead" },
         });
         /** @type {__VLS_StyleScopedClasses['lead']} */ ;
         (move.value.summary ?? __VLS_unwrap(UNKNOWN_LINE, {})[0]);
-        if (why.value.length) {
-            __VLS_asFunctionalElement1(__VLS_intrinsics.h4, __VLS_intrinsics.h4)({
-                ...{ class: "why-title" },
-            });
-            /** @type {__VLS_StyleScopedClasses['why-title']} */ ;
+        if (move.value.details.length) {
             __VLS_asFunctionalElement1(__VLS_intrinsics.ul, __VLS_intrinsics.ul)({
                 ...{ class: "details" },
             });
             /** @type {__VLS_StyleScopedClasses['details']} */ ;
-            const __VLS_25 = __VLS_tryAsConstant((why.value));
+            const __VLS_25 = __VLS_tryAsConstant((move.value.details));
             for (const [line, i] of __VLS_vFor(__VLS_nonNull(__VLS_25))) {
                 __VLS_asFunctionalElement1(__VLS_intrinsics.li, __VLS_intrinsics.li)({
                     key: (i),
                 });
                 (line);
                 // @ts-ignore
-                [ready, failed, move, move, move, move, move, move, move, move, move, move, move, move, stageOf, formatPrice, STAGE_LABEL, stage, UNKNOWN_LINE, why, why,];
+                [ready, failed, move, move, move, move, move, move, move, move, move, move, move, move, move, formatPrice, UNKNOWN_LINE,];
             }
-        }
-        if (finalNote.value) {
-            __VLS_asFunctionalElement1(__VLS_intrinsics.p, __VLS_intrinsics.p)({
-                ...{ class: "note final-note" },
-            });
-            /** @type {__VLS_StyleScopedClasses['note']} */ ;
-            /** @type {__VLS_StyleScopedClasses['final-note']} */ ;
-            (finalNote.value);
         }
         __VLS_asFunctionalElement1(__VLS_intrinsics.section, __VLS_intrinsics.section)({});
         __VLS_asFunctionalElement1(__VLS_intrinsics.h3, __VLS_intrinsics.h3)({});
@@ -335,7 +301,7 @@ const __VLS_template = () => {
                                     throw 0;
                                 return (openEvidence(source.id));
                                 // @ts-ignore
-                                [finalNote, finalNote, sources, sources, ROLE_LABEL,];
+                                [sources, sources, ROLE_LABEL,];
                             } },
                         href: (source.url),
                         target: "_blank",

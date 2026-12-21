@@ -5,7 +5,6 @@ import BrewStatus from '@/components/BrewStatus.vue';
 import PullIndicator from '@/components/PullIndicator.vue';
 import ThemeStatus from '@/components/ThemeStatus.vue';
 import { usePullToRefresh } from '@/lib/use-pull-refresh';
-import { STAGE_LABEL, stageOf } from '@/lib/format';
 const held = ref(0);
 const keywords = ref(0);
 const sharp = ref(0);
@@ -26,10 +25,18 @@ function clock(iso) {
         timeZone: 'Asia/Seoul',
     }).format(new Date(iso));
 }
-// 원인 단계 칩(ADR 0044): 최근접 추론(바로 내놓은 가장 가까운 이유) → 최종 추론(직접 자료로 확인)
 function chipOf(move, alert) {
-    const final = alert.status === 'confirmed' && stageOf(move) === 'final';
-    return final ? { chip: STAGE_LABEL.final, tone: 'confirmed' } : { chip: STAGE_LABEL.nearest, tone: 'pending' };
+    if (alert.status === 'unknown' || move.causeType === 'unknown') {
+        return { chip: '확인 중', tone: 'pending' };
+    }
+    if (move.causeType === 'theme' || move.causeType === 'market') {
+        if (move.changePct > 0)
+            return { chip: '상승', tone: 'up' };
+        if (move.changePct < 0)
+            return { chip: '하락', tone: 'down' };
+        return { chip: '보합', tone: 'confirmed' };
+    }
+    return { chip: '원인 확인', tone: 'confirmed' };
 }
 function toNotice(alert, move) {
     const summary = move.summary;

@@ -1,16 +1,14 @@
 import { DEFAULT_ALERT_PCT } from '../types.ts';
 import { isLiveMoveId } from '../explain/live.ts';
 import { createQueryCache } from './query-cache.ts';
-import { stockDisplayName, UNKNOWN_STOCK_NAME } from '../lib/stock-name.ts';
 /** 알림함 한 건 → 홈 화면 알림. 제목은 푸시와 같은 모양이다(모의 급변은 [모의]). */
 export function toAlertItem(a) {
     const sign = a.changePct > 0 ? '+' : '';
     const verb = a.direction === 'up' ? '급등' : '급락';
-    const name = stockDisplayName(a.code, a.name);
     return {
-        id: a.moveId, moveId: a.moveId, code: a.code, name, receivedAt: a.alertedAt, updatedAt: null,
+        id: a.moveId, moveId: a.moveId, code: a.code, name: a.name, receivedAt: a.alertedAt, updatedAt: null,
         status: a.causeStatus === 'CONFIRMED' ? 'confirmed' : 'unknown', earlierStatus: null,
-        text: `${a.simulated ? '[모의] ' : ''}${name} ${verb} (${sign}${a.changePct.toFixed(1)}%)`,
+        text: `${a.simulated ? '[모의] ' : ''}${a.name} ${verb} (${sign}${a.changePct.toFixed(1)}%)`,
     };
 }
 /** Missing integrations return empty collections, never invented records. */
@@ -73,30 +71,6 @@ export function createApplicationApi(deps) {
     async function moveDetail(id, portfolio, user) {
         const weights = portfolio?.holdings.map(({ code, weight }) => [code, weight]) ?? [];
         return read(user, JSON.stringify(['move', id, weights]), () => deps.fetchLiveMove(id, code => portfolio?.holdings.find(h => h.code === code)?.weight ?? null), 10_000);
-    }
-    async function resolveNames(items, user) {
-        const names = new Map();
-        for (const item of items) {
-            const name = stockDisplayName(item.code, item.name);
-            if (!names.has(item.code) || name !== UNKNOWN_STOCK_NAME)
-                names.set(item.code, name);
-        }
-        const codes = [...names].filter(([code, name]) => code && name === UNKNOWN_STOCK_NAME).map(([code]) => code).sort();
-        if (deps.stocks.enabled && codes.length) {
-            const started = revision;
-            try {
-                // Resolve a screen's missing names together and share the existing cache.
-                const found = await read(user, JSON.stringify(['stock-names', codes]), () => deps.stocks.byCodes(codes), 300_000);
-                for (const stock of found)
-                    names.set(stock.code, stockDisplayName(stock.code, stock.name));
-            }
-            catch { /* A name service failure must not hide an otherwise available alert. */ }
-            await assertOwner(user, started);
-        }
-        return names;
-    }
-    function withName(item, names) {
-        return { ...item, name: names.get(item.code) ?? stockDisplayName(item.code, item.name) };
     }
     return {
         async getSession() {
@@ -162,8 +136,7 @@ export function createApplicationApi(deps) {
             if (!isLiveMoveId(id))
                 return null;
             const user = await deps.currentUser();
-            const move = await moveDetail(id, await portfolioFor(user), user);
-            return move ? withName(move, await resolveNames([move], user)) : null;
+            return moveDetail(id, await portfolioFor(user), user);
         },
         async getHomeData() {
             const user = await deps.currentUser(), portfolio = await portfolioFor(user);
@@ -171,9 +144,7 @@ export function createApplicationApi(deps) {
                 return { portfolio, alerts: [], moves: [] };
             const alerts = await inbox(user);
             const details = await Promise.all([...new Set(alerts.map(a => a.moveId))].map(id => moveDetail(id, portfolio, user)));
-            const moves = details.filter((m) => m !== null);
-            const names = await resolveNames([...alerts, ...moves], user);
-            return { portfolio, alerts: alerts.map(a => toAlertItem(withName(a, names))), moves: moves.map(m => withName(m, names)) };
+            return { portfolio, alerts: alerts.map(toAlertItem), moves: details.filter((m) => m !== null) };
         },
         // List/quote/legacy-card services do not exist yet. Real video feeds use feed.ts.
         // 급변 = 알림함에 있는 급변의 상세. 알림함은 서버가 계정별로 거른다(내 종목 · 내 기준 · 넣은 뒤).
@@ -181,15 +152,9 @@ export function createApplicationApi(deps) {
             const user = await deps.currentUser(), alerts = await inbox(user);
             const ids = [...new Set(alerts.map(a => a.moveId))];
             const moves = await Promise.all(ids.map(id => moveDetail(id, portfolio, user)));
-            const found = moves.filter((m) => m !== null);
-            const names = await resolveNames(found, user);
-            return found.map(m => withName(m, names));
+            return moves.filter((m) => m !== null);
         },
-        async getAlerts(_portfolio) {
-            const user = await deps.currentUser(), alerts = await inbox(user);
-            const names = await resolveNames(alerts, user);
-            return alerts.map(a => toAlertItem(withName(a, names)));
-        },
+        async getAlerts(_portfolio) { return (await inbox()).map(toAlertItem); },
         async getWatchGrid(_portfolio) { return []; },
         async searchCatalog(_query) { return []; },
         async getReels(_reelId) { return []; },

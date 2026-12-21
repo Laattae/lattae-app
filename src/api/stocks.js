@@ -1,7 +1,6 @@
 import { createQueryCache } from './query-cache.ts';
-import { stockDisplayName } from '../lib/stock-name.ts';
 export function toStock(stock) {
-    return { code: stock.code, name: stockDisplayName(stock.code, stock.name), aliases: stock.aliases, keywords: [], sector: stock.market, alertMonitored: stock.alertMonitored };
+    return { code: stock.code, name: stock.name, aliases: stock.aliases, keywords: [], sector: stock.market, alertMonitored: stock.alertMonitored };
 }
 export function createStockClient(baseUrl, fetcher) {
     const base = (baseUrl ?? '').replace(/\/$/, '');
