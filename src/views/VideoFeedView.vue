@@ -6,7 +6,6 @@ import { feedAccountEpoch } from '@/api/feed-events'
 import { createFeedSession } from '@/feed/session'
 import type { FeedAction, FeedHistory, FeedVideo, RankedVideo } from '@/feed/types'
 import FeedVideoCard from '@/components/FeedVideoCard.vue'
-import BrewStatus from '@/components/BrewStatus.vue'
 import Icon from '@/components/Icon.vue'
 
 const route = useRoute(), router = useRouter()
@@ -92,9 +91,20 @@ onBeforeUnmount(() => { generation++; observer?.disconnect() })
   <div class="video-feed">
     <h1 class="sr-only">맞춤 뉴스 피드</h1>
     <p v-for="warning in warnings" :key="warning" class="catalog-warning" role="status">{{ warning }}</p>
-    <div v-if="!rows.length" class="wait" role="status">
-      <BrewStatus v-if="!ready" kind="roast" label="뉴스를 불러오는 중" />
-      <template v-else-if="failed">
+    <!-- 불러오는 동안 영상 카드와 같은 자리(영상 · 제목 · 이유 · 버튼)를 비워 둔다 -->
+    <div v-if="!ready && !rows.length" class="reel-skeleton" role="status" aria-busy="true" aria-label="뉴스를 불러오는 중">
+      <span class="bone media"></span>
+      <div class="lines">
+        <span class="bone chip"></span>
+        <span class="bone line"></span>
+        <span class="bone line short"></span>
+      </div>
+      <div class="rail">
+        <span v-for="n in 3" :key="n" class="bone dot"></span>
+      </div>
+    </div>
+    <div v-else-if="!rows.length" class="wait" role="status">
+      <template v-if="failed">
         <p>뉴스를 불러오지 못했습니다.</p>
         <button type="button" @click="load">다시 시도</button>
       </template>
@@ -113,6 +123,28 @@ onBeforeUnmount(() => { generation++; observer?.disconnect() })
 </template>
 
 <style scoped>
+.reel-skeleton { position: relative; flex: 1; min-height: 0; }
+.reel-skeleton .bone {
+  display: block;
+  background: linear-gradient(100deg, #2c231e 30%, #3a2f28 50%, #2c231e 70%) 0 0 / 300% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+.reel-skeleton .media { position: absolute; inset: 0; }
+.reel-skeleton .lines {
+  position: absolute; left: 16px; right: 72px; bottom: calc(var(--tab-h) + 24px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 10px;
+}
+.reel-skeleton .lines .bone { background-color: #4a3d34; background-image: linear-gradient(100deg, #4a3d34 30%, #5c4c41 50%, #4a3d34 70%); border-radius: 6px; }
+.reel-skeleton .chip { width: 88px; height: 20px; border-radius: 999px !important; }
+.reel-skeleton .line { width: 100%; height: 16px; }
+.reel-skeleton .line.short { width: 62%; }
+.reel-skeleton .rail {
+  position: absolute; right: 16px; bottom: calc(var(--tab-h) + 24px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 16px;
+}
+.reel-skeleton .dot { width: 40px; height: 40px; border-radius: 50%; background-color: #4a3d34; background-image: linear-gradient(100deg, #4a3d34 30%, #5c4c41 50%, #4a3d34 70%); }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .reel-skeleton .bone { animation: none; } }
 .video-feed, .deck, .wait { height: 100%; }
 .video-feed { display: flex; flex-direction: column; position: relative; overflow: hidden; background: #211a16; color: #f7ebda; }
 .deck { flex: 1; min-height: 0; height: auto; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; }
