@@ -25,6 +25,7 @@ export const router = createRouter({
     { path: '/me/account', name: 'account', component: AccountView, meta: { title: '계정 설정' } },
     { path: '/me/privacy', name: 'privacy', component: LegalView, meta: { title: '개인정보 처리방침' } },
     { path: '/me/terms', name: 'terms', component: LegalView, meta: { title: '이용약관' } },
+    { path: '/themes/:key', name: 'theme', component: () => import('@/views/ThemeView.vue'), meta: { title: '테마 추이' } },
     { path: '/moves/:id', name: 'move', component: MoveDetailView, meta: { title: '변동' } },
     { path: '/reels/:reelId?', name: 'reels', component: ReelsView, meta: { title: '오늘의 변동', frame: true } },
     { path: '/alerts', redirect: '/home' },

@@ -58,10 +58,11 @@ export function parseInvestorFlow(value: unknown, now = Date.now()): InvestorFlo
     || !['available', 'unavailable'].includes(String(x.status)) || typeof x.provisional !== 'boolean') return null
   const age = str(x.fetchedAt) ? now - Date.parse(x.fetchedAt) : Infinity
   if (x.status === 'available' && (!(x.totalMembers as number) || x.coveredMembers !== x.totalMembers
-    || ![x.personalNetBuy, x.institutionNetBuy, x.foreignNetBuy].every(num) || !Number.isFinite(age) || age < -60_000
+    // 개인은 장중에 집계 전이라 null일 수 있다. 기관 · 외국인은 그대로 보여 준다
+    || !(x.personalNetBuy === null || num(x.personalNetBuy)) || ![x.institutionNetBuy, x.foreignNetBuy].every(num) || !Number.isFinite(age) || age < -60_000
     || kstDay(Date.parse(String(x.fetchedAt))) !== x.tradingDate || x.provisional && age > 20 * 60_000)) return null
   return { tradingDate: x.tradingDate as string, fetchedAt: str(x.fetchedAt) ? x.fetchedAt : null,
-    source: 'KIWOOM_KA10059', unit: 'KRW_100M', personalNetBuy: x.status === 'available' ? x.personalNetBuy as number : null,
+    source: 'KIWOOM_KA10059', unit: 'KRW_100M', personalNetBuy: x.status === 'available' ? x.personalNetBuy as number | null : null,
     institutionNetBuy: x.status === 'available' ? x.institutionNetBuy as number : null,
     foreignNetBuy: x.status === 'available' ? x.foreignNetBuy as number : null,
     coveredMembers: x.coveredMembers as number, totalMembers: x.totalMembers as number,
@@ -72,6 +73,7 @@ export function investorFlowRows(value: InvestorFlow | null | undefined, now = D
   const flow = parseInvestorFlow(value, now)
   return ([['개인', 'personalNetBuy'], ['기관', 'institutionNetBuy'], ['외국인', 'foreignNetBuy']] as const).map(([label, key]) => {
     const amount = flow?.status === 'available' ? flow[key] : null
+    if (flow?.status === 'available' && key === 'personalNetBuy' && amount === null) return { label, value: '마감 후 집계', direction: 'unknown' as const }
     if (amount === null || amount === undefined) return { label, value: '미확인', direction: 'unknown' as const }
     const abs = Math.abs(amount)
     const magnitude = abs > 0 && abs < .01 ? '0.01억 미만' : `${new Intl.NumberFormat('ko-KR', { minimumFractionDigits: abs > 0 && abs < .1 ? 2 : 1, maximumFractionDigits: abs > 0 && abs < .1 ? 2 : 1 }).format(abs)}억`
