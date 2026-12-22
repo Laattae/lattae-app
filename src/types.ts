@@ -59,8 +59,8 @@ export interface Source {
   publishedAt: string
   url: string
   role: SourceRole
-  /** 0~1. 같은 역할 안에서 높을수록 먼저 보인다(원인과의 관련도, 공시 여부, 시점). */
-  importance: number
+  /** 관련도 0~1(화면은 %). 서버가 규칙으로 정한 값만 쓰고, 없으면(예전 기록) null이라 표시하지 않는다. */
+  importance: number | null
   /** 이 근거가 원인과 어떻게 이어지는지 한 줄. */
   reason?: string
 }
@@ -92,7 +92,11 @@ export interface MoveView extends Move {
   explanationRunId?: string | null
   explainVersion?: number
   generator?: string | null
+  /** 원인 단계(ADR 0044). 직접 자료로 확인된 설명(CONFIRMED)만 최종 추론, 나머지는 최근접 추론. 없으면 원인 유형으로 정한다. */
+  stage?: InferenceStage
 }
+
+export type InferenceStage = 'nearest' | 'final'
 
 export interface Tile {
   code: string
