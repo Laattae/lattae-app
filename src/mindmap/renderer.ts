@@ -18,12 +18,16 @@ interface Options {
 const weightOf = (weight: number) => Number.isFinite(weight) ? Math.max(0, Math.min(1, weight)) : 0
 export const isRoot = (node: MindmapNode) => node.type === 'stock' && node.subscribed
 export function nodeDiameter(weight: number, root: boolean): number {
-  return root ? 76 + 28 * Math.sqrt(weightOf(weight)) : 12 + 18 * Math.sqrt(weightOf(weight))
+  return root ? 76 + 28 * Math.sqrt(weightOf(weight)) : 12 + 24 * weightOf(weight)
 }
 
 /** Stable anchors depend on held-stock identity, never on noisy keyword frequency. */
 export function toGraphData(nodes: MindmapNode[], edges: MindmapEdge[], width = 420, height = 540): GraphData {
   const roots = nodes.filter(isRoot).sort((a, b) => a.id.localeCompare(b.id))
+  const satelliteWeights = nodes.filter(n => !isRoot(n)).map(n => weightOf(n.weight))
+  const low = Math.min(...satelliteWeights), high = Math.max(...satelliteWeights)
+  const visualWeight = (n: MindmapNode) => !isRoot(n) && high > low
+    ? (weightOf(n.weight) - low) / (high - low) : weightOf(n.weight)
   const columns = roots.length <= 1 ? 1 : width >= 600 ? Math.min(3, Math.ceil(Math.sqrt(roots.length)))
     : roots.length >= 3 || width >= 360 ? 2 : 1
   const rows = Math.ceil(roots.length / columns)
@@ -62,7 +66,7 @@ export function toGraphData(nodes: MindmapNode[], edges: MindmapEdge[], width = 
   }
   return {
     nodes: nodes.map((node, i) => {
-      const root = isRoot(node), size = nodeDiameter(node.weight, root), anchor = anchors.get(node.id), home = homes.get(node.id)!
+      const root = isRoot(node), weight = visualWeight(node), size = nodeDiameter(weight, root), anchor = anchors.get(node.id), home = homes.get(node.id)!
       const angle = i * 2.399963
       return { id: node.id, data: { ...node, root, anchor, home, diameter: size }, style: {
         x: anchor?.x ?? home.x + Math.cos(angle) * 110, y: anchor?.y ?? home.y + Math.sin(angle) * 110,
@@ -70,7 +74,7 @@ export function toGraphData(nodes: MindmapNode[], edges: MindmapEdge[], width = 
         stroke: root ? '#f5dcae' : '#211b19', lineWidth: root ? 2 : 1,
         halo: root, haloFill: NODE_COLORS.stock, haloFillOpacity: .12, haloLineWidth: 12,
         labelText: node.label, labelPlacement: root ? 'center' : 'bottom', labelOffsetY: root ? 0 : 6,
-        labelFill: root ? '#30251a' : '#eadfd3', labelFontSize: root ? 15 : 11.5,
+        labelFill: root ? '#30251a' : '#eadfd3', labelFontSize: root ? 16 : 11 + 5 * weight,
         labelFontWeight: root ? 750 : 500, labelFontFamily: 'Pretendard, sans-serif',
         labelWordWrap: true, labelMaxWidth: root ? size - 14 : 132, labelMaxLines: 2,
         labelTextOverflow: 'ellipsis', labelBackground: !root, labelBackgroundFill: '#211b19',

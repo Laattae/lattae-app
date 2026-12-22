@@ -19,14 +19,36 @@ function fakeGraph() {
   return { graph, calls, hold: () => { hold = true }, finish: () => { hold = false; finish?.() } }
 }
 
-test('node diameters grow with square-root weight and malformed weights stay finite', () => {
+test('satellite sizes have stronger linear contrast while roots stay dominant', () => {
   assert.deepEqual([0, .25, 1].map(w => nodeDiameter(w, true)), [76, 90, 104])
-  assert.deepEqual([0, .25, 1].map(w => nodeDiameter(w, false)), [12, 21, 30])
-  assert.equal(nodeDiameter(1, false) - nodeDiameter(.25, false), nodeDiameter(.25, false) - nodeDiameter(0, false))
+  assert.deepEqual([0, .25, 1].map(w => nodeDiameter(w, false)), [12, 18, 36])
+  assert.equal(nodeDiameter(1, false) - nodeDiameter(.25, false), 3 * (nodeDiameter(.25, false) - nodeDiameter(0, false)))
   for (const value of [NaN, Infinity, -10, 1e9]) assert.ok(Number.isFinite(nodeDiameter(value, true)))
   const data = toGraphData([node()], [{ id: 'bad', source: node().id, target: 'missing', weight: 2, evidenceIds: [] }])
   assert.equal(data.edges?.length, 0)
   assert.equal(data.nodes?.[0]?.style?.labelText, '삼성전자')
+})
+
+test('actual keyword circle and label sizes both reflect importance without inventing unequal ranks', () => {
+  const keywords = [.1, .5, .9, .5].map((weight, index) => ({ ...node(`keyword:${index}`, weight),
+    label: `키워드${index}`, type: 'keyword' as const, stockCode: null, subscribed: false }))
+  const data = toGraphData([node(), ...keywords], [])
+  const styles = data.nodes!.slice(1).map(n => n.style!)
+  assert.ok(Number(styles[2]!.size) - Number(styles[0]!.size) >= 18)
+  assert.ok(Number(styles[2]!.labelFontSize) - Number(styles[0]!.labelFontSize) >= 4)
+  assert.equal(styles[1]!.size, styles[3]!.size)
+  assert.equal(styles[1]!.labelFontSize, styles[3]!.labelFontSize)
+  assert.ok(Number(data.nodes![0]!.style!.size) > Number(styles[2]!.size) * 2)
+})
+
+test('closely clustered keyword weights use the visual range separately from held stocks', () => {
+  const keywords = [.41, .43, .45].map((weight, index) => ({ ...node(`keyword:close-${index}`, weight),
+    type: 'keyword' as const, stockCode: null, subscribed: false }))
+  const styles = toGraphData([node('stock:005930', 1), ...keywords], []).nodes!.slice(1).map(n => n.style!)
+  assert.equal(styles[0]!.size, 12)
+  assert.equal(styles[2]!.size, 36)
+  assert.equal(styles[0]!.labelFontSize, 11)
+  assert.equal(styles[2]!.labelFontSize, 16)
 })
 
 test('held roots dominate every satellite and anchors are stable when keyword counts change', () => {
