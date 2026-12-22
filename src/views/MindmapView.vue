@@ -90,7 +90,7 @@ onBeforeUnmount(() => { request++ })
             <p v-else>이 기간에 확인된 연결이 없어요.</p>
           </section>
         </div>
-        <div class="map-topline"><p><span class="stock-dot" aria-hidden="true"></span>큰 원은 내 종목 <span class="divider">/</span> 연결 {{ satellites.length }}개</p><button class="mode-switch" :aria-pressed="listMode" @click="listMode = !listMode">{{ listMode ? '지도 보기' : '목록 보기' }}</button></div>
+        <div class="map-topline"><p title="주변 연결의 원과 글자 크기는 현재 표시된 항목 사이의 상대적 중요도를 나타냅니다."><span class="stock-dot" aria-hidden="true"></span>큰 원은 내 종목 <span class="divider">/</span> 연결 {{ satellites.length }}개</p><button class="mode-switch" :aria-pressed="listMode" @click="listMode = !listMode">{{ listMode ? '지도 보기' : '목록 보기' }}</button></div>
         <p v-if="!graph.coverage.matchedArticles" class="map-hint">최근 {{ days }}일에는 연결할 기사를 찾지 못했어요.<br />종목은 중심에 두고, 새 소식을 기다리고 있어요.</p>
         <p v-else-if="!satellites.length && (query || shownTypes.length < NODE_TYPES.length || minWeight > 0)" class="map-hint">선택한 조건에 맞는 연결이 없어요.</p>
         <p v-if="renderError && !listMode" class="render-error" role="alert">{{ renderError }} <button @click="listMode = true">목록으로 확인</button></p>
