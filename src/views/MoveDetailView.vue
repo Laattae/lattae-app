@@ -119,7 +119,7 @@ watch(moveId, load, { immediate: true })
             </a>
             <span v-else class="title">{{ source.title }}</span>
             <p v-if="source.reason" class="reason">{{ source.reason }}</p>
-            <p class="note">{{ source.publisher }} · {{ formatWhen(source.publishedAt) }}</p>
+            <p class="note">{{ [source.publisher, formatWhen(source.publishedAt)].filter(Boolean).join(' · ') }}</p>
           </li>
         </ol>
       </section>

@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
 import { createExplanationEvent } from '../src/explain/events.ts'
+import { formatWhen } from '../src/lib/format.ts'
 import { isLiveMoveId, toMoveView, type AlertMove } from '../src/explain/live.ts'
 
 const alertMove = (over: Partial<AlertMove> = {}): AlertMove => ({
@@ -55,6 +56,18 @@ describe('live move explanation', () => {
       evidence: [{ docId: 'PREMARKET-2026-12-22-sector:자동차', source: 'PREMARKET', title: '기아 CES 2027 로보틱스 계획 발표 기대', url: '', role: 'supporting', sourceLabel: '장 전 정리' }],
     }), null)
     assert.deepEqual(view.sources.map((s) => [s.publisher, s.role]), [['장 전 정리', 'supporting']])
+  })
+})
+
+describe('evidence without a publication time', () => {
+  it('never throws while rendering (a throw blanks the whole detail screen)', () => {
+    for (const at of ['', null, undefined, 'not-a-date']) assert.equal(formatWhen(at), '')
+    assert.match(formatWhen('2026-12-22T01:00:00Z'), /10:00/)
+    const view = toMoveView(alertMove({
+      causeStatus: 'PARTIAL',
+      evidence: [{ docId: 'FACT-flow-F1', source: 'FACT', title: '오늘 외국인 -11.6억원', url: '', publishedAt: null, role: 'primary', sourceLabel: '수급' }],
+    }), null)
+    assert.deepEqual(view.sources.map((s) => [s.publisher, formatWhen(s.publishedAt)]), [['수급', '']])
   })
 })
 
