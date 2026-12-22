@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import Icon from '@/components/Icon.vue'
 import MindmapCanvas from '@/components/MindmapCanvas.vue'
 import { mindmapClient } from '@/api/mindmap'
+import { getRecommendedReelRoute } from '@/api/feed'
+import { feedAccountEpoch } from '@/api/feed-events'
 import { connectedNodes, filterMindmap, nodeEvidence } from '@/mindmap/model'
 import { NODE_TYPES, type MindmapData, type MindmapDays, type MindmapNodeType } from '@/mindmap/types'
 
@@ -23,8 +26,23 @@ const satellites = computed(() => visible.value?.nodes.filter(n => !n.subscribed
 const selected = computed(() => visible.value?.nodes.find(n => n.id === selectedId.value) ?? null)
 const articles = computed(() => graph.value && selectedId.value ? nodeEvidence(graph.value, selectedId.value) : [])
 const neighbors = computed(() => visible.value && selectedId.value ? connectedNodes(visible.value, selectedId.value) : [])
-const updated = computed(() => graph.value ? new Intl.DateTimeFormat('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(graph.value.generatedAt)) : '')
+const router = useRouter(), openingReel = ref(false), reelNotice = ref('')
+let disposed = false
 let request = 0
+
+async function openRecommendedReel() {
+  if (openingReel.value) return
+  openingReel.value = true; reelNotice.value = ''
+  const account = feedAccountEpoch.value
+  try {
+    const target = await getRecommendedReelRoute()
+    if (disposed || account !== feedAccountEpoch.value) return
+    if (target) await router.push(target)
+    else reelNotice.value = '지금 볼 수 있는 추천 릴스가 없어요.'
+  } catch {
+    if (!disposed && account === feedAccountEpoch.value) reelNotice.value = '추천 릴스를 불러오지 못했어요. 다시 시도해 주세요.'
+  } finally { openingReel.value = false }
+}
 
 async function load(fresh = false) {
   const started = ++request, period = days.value
@@ -54,13 +72,13 @@ async function camera(action: 'fit' | 'zoomIn' | 'zoomOut') {
 watch(days, () => { void load() })
 watch(visible, value => { if (!value?.nodes.some(n => n.id === selectedId.value)) selectedId.value = null })
 onMounted(() => { void load() })
-onBeforeUnmount(() => { request++ })
+onBeforeUnmount(() => { request++; disposed = true })
 </script>
 
 <template>
   <section class="mindmap view" aria-labelledby="map-heading">
     <header class="map-header">
-      <div><h1 id="map-heading">연결 지도<span class="heading-dot" aria-hidden="true"></span></h1><p>내 종목을 중심으로, 뉴스의 맥락을 이어 보세요.</p></div>
+      <div><h1 id="map-heading">연결 지도<span class="heading-dot" aria-hidden="true"></span></h1></div>
       <button class="refresh" :disabled="busy" aria-label="뉴스 연결 새로고침" title="새로고침" @click="load(true)"><span :class="{ spinning: busy }" aria-hidden="true">↻</span></button>
     </header>
 
@@ -90,7 +108,7 @@ onBeforeUnmount(() => { request++ })
             <p v-else>이 기간에 확인된 연결이 없어요.</p>
           </section>
         </div>
-        <div class="map-topline"><p title="주변 연결의 원과 글자 크기는 현재 표시된 항목 사이의 상대적 중요도를 나타냅니다."><span class="stock-dot" aria-hidden="true"></span>큰 원은 내 종목 <span class="divider">/</span> 연결 {{ satellites.length }}개</p><button class="mode-switch" :aria-pressed="listMode" @click="listMode = !listMode">{{ listMode ? '지도 보기' : '목록 보기' }}</button></div>
+        <div class="map-topline"><p title="주변 연결의 원과 글자 크기는 현재 표시된 항목 사이의 상대적 중요도를 나타냅니다.">연결 {{ satellites.length }}개</p><button class="mode-switch" :aria-pressed="listMode" @click="listMode = !listMode">{{ listMode ? '지도 보기' : '목록 보기' }}</button></div>
         <p v-if="!graph.coverage.matchedArticles" class="map-hint">최근 {{ days }}일에는 연결할 기사를 찾지 못했어요.<br />종목은 중심에 두고, 새 소식을 기다리고 있어요.</p>
         <p v-else-if="!satellites.length && (query || shownTypes.length < NODE_TYPES.length || minWeight > 0)" class="map-hint">선택한 조건에 맞는 연결이 없어요.</p>
         <p v-if="renderError && !listMode" class="render-error" role="alert">{{ renderError }} <button @click="listMode = true">목록으로 확인</button></p>
@@ -108,7 +126,10 @@ onBeforeUnmount(() => { request++ })
         </aside>
       </template>
     </div>
-    <footer v-if="graph" class="map-footnote"><p>기사 속 함께 언급된 관계이며, 원인 확정을 뜻하지 않습니다.</p><p>{{ updated }} 조회 · 실제 기사 {{ graph.coverage.matchedArticles }}건<span v-if="graph.coverage.truncated"> · 일부 연결만 표시</span><span v-if="graph.evidence.some(e => !e.publishedAt)"> · 게시 시각 미확인 포함</span></p><p v-if="graph.warnings?.length" class="coverage-note">일부 연결은 제목·요약에서 확인된 표현을 기준으로 분류했습니다.</p></footer>
+    <footer class="reel-entry">
+      <p v-if="reelNotice" class="reel-notice" role="status">{{ reelNotice }}</p>
+      <button class="recommended-reel" :disabled="openingReel" :aria-busy="openingReel" @click="openRecommendedReel"><Icon name="reels" />{{ openingReel ? '추천 릴스 찾는 중…' : '추천 릴스 보러가기' }}</button>
+    </footer>
   </section>
 </template>
 
@@ -117,7 +138,6 @@ onBeforeUnmount(() => { request++ })
 .map-header { display: flex; align-items: center; justify-content: space-between; padding: calc(20px + env(safe-area-inset-top)) 20px 14px; }
 h1 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 24px; font-weight: 750; letter-spacing: -.06em; }
 .heading-dot { width: 7px; height: 7px; border-radius: 50%; background: #d8b477; box-shadow: 0 0 16px #d8b43377; }
-.map-header p { margin: 5px 0 0; font-size: 11px; color: #b8a69a; letter-spacing: -.02em; }
 .refresh { display: grid; place-items: center; min-width: 44px; min-height: 44px; color: #dac1a2; }
 .refresh span { display: block; font-size: 28px; }
 .map-tools { padding: 0 16px; }
@@ -142,7 +162,6 @@ h1 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 24px; f
 .canvas-layer { position: absolute; inset: 0; }
 .map-topline { position: absolute; top: 10px; left: 16px; right: 16px; display: flex; align-items: center; justify-content: space-between; gap: 8px; pointer-events: none; }
 .map-topline p { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 10px; color: #bba997; }
-.divider { margin: 0 2px; opacity: .45; }
 .mode-switch { pointer-events: auto; min-height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid #5a4b40; background: #2c2420e6; color: #f4dec1; font-size: 10px; }
 .map-empty { display: flex; height: 100%; flex-direction: column; justify-content: center; align-items: center; padding: 28px; text-align: center; }
 .map-empty :deep(svg) { width: 38px; height: 38px; color: #bd9868; }
@@ -155,9 +174,10 @@ h1 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 24px; f
 .camera .fit-button { font-size: 23px; border-top: 1px solid #574434; }
 .importance { position: absolute; bottom: 17px; left: 16px; display: flex; align-items: center; gap: 7px; color: #c0ae9b; font-size: 10px; }
 .importance select { width: 93px; min-height: 34px; padding: 0 8px; border: 1px solid #5a4b40; border-radius: 8px; color: #f1dcc3; background: #30261f; font-size: 11px; }
-.map-footnote { flex-shrink: 0; padding: 10px 16px 8px; border-top: 1px solid #3b302b; }
-.map-footnote p { margin: 0; font-size: 9px; line-height: 1.8; color: #c2ae9c; }
-.map-footnote p + p { color: #a59282; }
+.reel-entry { flex-shrink: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; padding: 8px 16px; border-top: 1px solid #3b302b; }
+.recommended-reel { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: 12px; background: #e6c99a; color: #30221a; font-size: 12px; font-weight: 750; }
+.recommended-reel :deep(svg) { width: 18px; height: 18px; }
+.reel-notice { flex-basis: 100%; margin: 0; font-size: 11px; line-height: 1.6; color: #f4c8b8; }
 .error-note,.render-error { margin: 0; padding: 8px 16px; color: #f4c8b8; background: #4a2b24; font-size: 11px; line-height: 1.7; }
 .error-note button,.render-error button { color: #ffe7c1; font-weight: 700; text-decoration: underline; }
 .render-error { position: absolute; top: 45px; left: 14px; right: 14px; border-radius: 8px; }
@@ -196,6 +216,6 @@ h1 { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 24px; f
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible { outline: 2px solid #d8b477; outline-offset: 3px; }
 button:disabled { opacity: .45; cursor: wait; }
 @keyframes spin { to { transform: rotate(360deg); } }
-@media (max-height: 720px) { .map-header { padding-top: calc(12px + env(safe-area-inset-top)); padding-bottom: 10px; } .map-header p { font-size: 10px; } .stock-focus { padding-top: 8px; } .map-footnote { padding-top: 6px; } .coverage-note { display: none; } }
+@media (max-height: 720px) { .map-header { padding-top: calc(12px + env(safe-area-inset-top)); padding-bottom: 10px; } .stock-focus { padding-top: 8px; } }
 @media (prefers-reduced-motion: reduce) { .loading-orbit,.spinning { animation: none; } }
 </style>

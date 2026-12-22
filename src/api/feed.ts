@@ -8,6 +8,7 @@ import type { FeedCatalog, FeedVideo, RankedVideo } from '@/feed/types'
 import type { RankingContext } from '@/feed/session'
 import { createFeedCatalogClient } from './catalog-client'
 import { youtubeThumbnailProxyUrl } from '@/feed/media'
+import { recommendedReelRoute } from '@/feed/recommended-entry'
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 const catalogClient = createFeedCatalogClient({ catalogUrl: import.meta.env.VITE_FEED_CATALOG_URL || '/feed-media/catalog.json',
@@ -34,6 +35,13 @@ export async function getFeedContext() {
   const catalog={...original,items:original.items.filter(video=>!hidden.has(video.id))}
   const history = await getFeedRecorder(catalog.items, provider)
   return { catalog, preferences: portfolio ?? { holdings: [], keywords: [] }, history, rank: feedRanker, hiddenFeedIds: [...hidden] }
+}
+
+/** Resolve on click so preferences, visibility and viewing history are current. */
+export async function getRecommendedReelRoute() {
+  const context = await getFeedContext()
+  return recommendedReelRoute({ items: context.catalog.items, stocks: context.catalog.stocks,
+    preferences: context.preferences, history: structuredClone(context.history.read()), hiddenFeedIds: context.hiddenFeedIds }, context.rank)
 }
 
 export function feedVideoUrl(video: FeedVideo): string | undefined {
