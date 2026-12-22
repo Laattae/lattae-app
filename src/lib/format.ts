@@ -47,7 +47,10 @@ export function scopeLabel(scope: MoveScope): string {
   return labels[scope]
 }
 
-export function formatWhen(iso: string): string {
+/** 발행 시각. 업종 흐름 · 수급처럼 문서가 아닌 근거는 시각이 없다. 그때는 빈 문자열이다(예외를 내면 화면 전체가 비어 버린다). */
+export function formatWhen(iso: string | null | undefined): string {
+  const at = iso ? new Date(iso) : null
+  if (!at || Number.isNaN(at.getTime())) return ''
   return new Intl.DateTimeFormat('ko-KR', {
     month: 'numeric',
     day: 'numeric',
@@ -55,7 +58,7 @@ export function formatWhen(iso: string): string {
     minute: '2-digit',
     hourCycle: 'h23',
     timeZone: 'Asia/Seoul',
-  }).format(new Date(iso))
+  }).format(at)
 }
 
 // 설명이 아직 도착하지 않았을 때만 보인다(서버는 급변마다 최근접 추론을 만든다, ADR 0044)

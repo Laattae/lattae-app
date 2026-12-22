@@ -40,8 +40,8 @@ export function toMoveView(m: AlertMove, weight: number | null): MoveView {
     id: e.docId,
     title: e.title,
     // MARKET: 업종·테마 동반 등락(market-state 수치). 문서가 아니라 링크가 없고, 라벨은 '업종 흐름' · '테마 흐름'
-    // MARKET(업종 흐름)·PREMARKET(장 전 정리)은 문서가 아니라 계산·정리 결과라 서버가 붙인 라벨을 그대로 쓴다
-    publisher: ((e.source === 'MARKET' || e.source === 'PREMARKET') && e.sourceLabel) || PUBLISHER[e.source] || e.source,
+    // MARKET(업종 흐름)·PREMARKET(장 전 정리)·FACT(수급 · 가격 흐름)는 문서가 아니라 계산·정리 결과라 서버가 붙인 라벨을 그대로 쓴다
+    publisher: (['MARKET', 'PREMARKET', 'FACT'].includes(e.source) && e.sourceLabel) || PUBLISHER[e.source] || e.source,
     publishedAt: e.publishedAt ?? '',
     url: e.url,
     // 실시간 설명의 근거는 역할 · 중요도가 없다. 순서대로 첫 근거를 원인 근거로, 나머지를 뒷받침으로 둔다.
