@@ -13,11 +13,16 @@ it('displays signed investor net-buy amounts in eok, preserving a genuinely repo
 
 it('missing, partial, invalid-unit and stale-day flows show unknown, never invented zeroes', () => {
   for (const input of [undefined, null, { ...flow(), status: 'unavailable', coveredMembers: 1 },
-    { ...flow(), personalNetBuy: null }, { ...flow(), unit: 'PERCENT' }, { ...flow(), tradingDate: '2026-12-20' },
+    { ...flow(), foreignNetBuy: null }, { ...flow(), unit: 'PERCENT' }, { ...flow(), tradingDate: '2026-12-20' },
     { ...flow(), fetchedAt: '2026-12-20T00:00:00Z' }, { ...flow(), institutionNetBuy: Number.NaN }]) {
     const rows = investorFlowRows(parseInvestorFlow(input, now), now)
     assert.ok(rows.every(r => r.value === '미확인' && r.direction === 'unknown'))
   }
+})
+
+it('says individuals are counted after the close instead of showing 0', () => {
+  const rows = investorFlowRows(parseInvestorFlow({ ...flow(), personalNetBuy: null }, now), now)
+  assert.deepEqual(rows.map(r => r.value), ['마감 후 집계', '−80.2억', '0.0억'])
 })
 
 it('uses Korea’s trading date and checks freshness again when a cached card is formatted', () => {

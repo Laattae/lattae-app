@@ -111,7 +111,7 @@ onMounted(() => { void load() })
 
     <template v-else>
       <p v-if="mode === 'held' && !codes.length" class="note">
-        <RouterLink to="/holdings">종목을 추가</RouterLink>하면 그 종목이 속한 업종 · 테마를 보여 드립니다.
+        <RouterLink to="/me/holdings">종목을 추가</RouterLink>하면 그 종목이 속한 업종 · 테마를 보여 드립니다.
       </p>
       <p v-else-if="mode === 'held' && !rows.length" class="note">내 종목이 속한 업종 · 테마가 아직 없습니다.</p>
       <p v-else-if="mode === 'picked' && !rows.length && !editing" class="note">고른 테마가 없습니다.</p>
@@ -120,7 +120,7 @@ onMounted(() => { void load() })
         <li v-for="group in shown" :key="group.key" class="row">
           <div class="top">
             <span class="kind" :data-kind="group.kind">{{ group.kind === 'theme' ? '테마' : '업종' }}</span>
-            <h3>{{ group.name }}</h3>
+            <h3><RouterLink :to="{ name: 'theme', params: { key: group.key } }" :aria-label="`${group.name} 추이 그래프 보기`">{{ group.name }} <span class="go" aria-hidden="true">›</span></RouterLink></h3>
             <ChangePct class="avg" :value="group.avgPct" />
           </div>
           <div
@@ -363,4 +363,9 @@ onMounted(() => { void load() })
 .choice:disabled { opacity: 0.6; }
 
 .picker .note { flex-basis: 100%; }
+.row { position: relative; }
+/* 카드 어디를 눌러도 추이로 간다 */
+.row h3 a { color: inherit; text-decoration: none; }
+.row h3 a::after { content: ''; position: absolute; inset: 0; }
+.go { color: var(--muted); }
 </style>

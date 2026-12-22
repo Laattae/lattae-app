@@ -31,6 +31,7 @@ const rank: Record<string, number> = {
   privacy: 2,
   terms: 2,
   move: 3,
+  theme: 3,
   reels: 4,
 }
 

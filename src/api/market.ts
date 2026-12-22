@@ -4,6 +4,7 @@
  */
 import { createQueryCache } from './query-cache.ts'
 import { parseMarketGroups, type MarketGroups } from '../lib/theme-status.ts'
+import { parseTrend, type ThemeTrend } from '../lib/trend.ts'
 
 type Fetch = (input: string) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>
 
@@ -19,6 +20,14 @@ export function createMarketClient(baseUrl: string, fetcher: Fetch) {
         if (!res.ok) throw new Error(`market ${res.status}`)
         return parseMarketGroups(await res.json())
       }, 30_000)
+    },
+    /** 그룹 하나의 오늘 흐름과 일별 등락. */
+    async history(key: string): Promise<ThemeTrend> {
+      return cache.get(`history:${key}`, async () => {
+        const res = await fetcher(`${base}/v1/market/groups/history?group=${encodeURIComponent(key)}`)
+        if (!res.ok) throw new Error(`market history ${res.status}`)
+        return parseTrend(await res.json())
+      }, 60_000)
     },
   }
 }
