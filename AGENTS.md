@@ -55,3 +55,10 @@ Vue 3 + TypeScript + Vite 프론트엔드다. 패키지 매니저는 npm이다.
 ## 일부러 넣지 않은 것
 
 React, Next.js, shadcn, Python, PostgreSQL, LLM, MCP 스킬은 이 저장소의 스택이 아니다. `ui-ux-pro-max`는 Vue를 지원하지만 검색용 데이터 묶음이 크고, 화면 작업은 `frontend-ui-engineering`, `frontend-design`, `web-design-guidelines`로 커버된다. 세션 훅과 업스트림 저장소 전체도 포함하지 않았다.
+
+## 설계 결정
+
+규칙을 바꾸거나 구조를 고치기 전에 [CURRENT.md](https://github.com/Laattae/.github/blob/main/adr/CURRENT.md)에서 이 레포에 해당하는 주제를 읽는다. 지금 유효한 규칙만 모은 문서다. 로컬에서는 `../.github/adr/CURRENT.md`에 있을 수 있다.
+
+- 코드와 `CURRENT.md`가 어긋나면 한쪽에 맞추지 말고 사용자에게 알린다.
+- 결정을 바꾸면 `.github` 레포의 ADR과 `CURRENT.md`도 함께 고친다.
